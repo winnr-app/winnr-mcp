@@ -354,6 +354,17 @@ def test_every_tool_has_a_display_title(config):
         assert not t.title.startswith("winnr_"), t.title
 
 
+def test_annotation_title_matches_display_title(config):
+    """Claude's directory reads annotations.title; the hints must survive the copy."""
+    mcp, _ = build(config)
+    for t in mcp._tool_manager.list_tools():
+        assert t.annotations is not None and t.annotations.title == t.title, t.name
+        assert t.annotations.readOnlyHint is not None, t.name
+    # the shared annotation constants are not mutated
+    from winnr_mcp.tools._common import READ
+    assert READ.title is None
+
+
 # ── read-only quote tools (Claude Auto mode blocks purchase tools outright) ──
 
 def test_quote_tools_are_read_only_and_not_money_tools(config):

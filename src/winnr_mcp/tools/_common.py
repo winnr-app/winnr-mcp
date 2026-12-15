@@ -139,7 +139,12 @@ def winnr_tool(mcp: FastMCP, scope: str, annotations: ToolAnnotations, *, public
 
         meta = dict(kwargs.pop("meta", None) or {})
         meta.setdefault("securitySchemes", _security_schemes(scope, public))
-        mcp.tool(annotations=annotations, meta=meta, **kwargs)(guarded)
+        # Directories (Claude's included) read the display name from
+        # annotations.title, not the top-level title: set both.
+        tool_annotations = annotations
+        if kwargs.get("title") and not annotations.title:
+            tool_annotations = annotations.model_copy(update={"title": kwargs["title"]})
+        mcp.tool(annotations=tool_annotations, meta=meta, **kwargs)(guarded)
         return fn
 
     return decorator
