@@ -168,7 +168,7 @@ def test_full_flow_grant_tools_and_scoped_calls(env):
     init = initialize(client, tok["access_token"])
     assert init["serverInfo"]["name"] == "Winnr" and "Winnr provisions" in init["instructions"]
     tools = rpc(client, tok["access_token"], "tools/list").json()["result"]["tools"]
-    assert len(tools) == 57
+    assert len(tools) == 60
     r = rpc(client, tok["access_token"], "tools/call", {"name": "winnr_get_account", "arguments": {}})
     body = r.json()["result"]
     assert json.loads(body["content"][0]["text"])["data"]["name"] == "Acme"
@@ -185,7 +185,7 @@ def test_read_only_consent_hides_write_tools(env):
     assert minted["permissions"] == ["read"]
     initialize(client, tok["access_token"])
     tools = rpc(client, tok["access_token"], "tools/list").json()["result"]["tools"]
-    assert len(tools) == 28 and not any(t["name"] == "winnr_delete_domain" for t in tools)
+    assert len(tools) == 31 and not any(t["name"] == "winnr_delete_domain" for t in tools)
     r = rpc(client, tok["access_token"], "tools/call", {"name": "winnr_delete_domain", "arguments": {"domain_id": "d"}})
     assert "insufficient_scope" in r.json()["result"]["content"][0]["text"]
 

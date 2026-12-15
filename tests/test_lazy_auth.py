@@ -30,7 +30,7 @@ def test_anonymous_can_initialize_and_list_every_tool(lazy):
     assert r.status_code == 200 and "Winnr provisions" in r.json()["result"]["instructions"]
     tools = anon(client, "tools/list").json()["result"]["tools"]
     names = {t["name"] for t in tools}
-    assert len(tools) == 57 and "winnr_purchase_domains" in names  # protected tools listed so calling one prompts sign-in
+    assert len(tools) == 60 and "winnr_purchase_domains" in names  # protected tools listed so calling one prompts sign-in
     search = next(t for t in tools if t["name"] == "winnr_search_domains_bulk")
     assert {"type": "noauth"} in search["_meta"]["securitySchemes"]
 

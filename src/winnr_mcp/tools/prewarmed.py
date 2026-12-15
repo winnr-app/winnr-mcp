@@ -149,10 +149,11 @@ def register_prewarmed_tools(mcp: FastMCP, client: WinnrClient, config: WinnrCon
     ) -> str:
         """Buy pre-warmed addresses on ONE domain. CHARGES THE ACCOUNT'S CARD ON FILE.
 
-        Two-step, nothing is charged on the first call: without
-        confirmation_token you get a quote (domain still available, address
-        count, monthly total) and a token valid 10 minutes; show it, get an
-        explicit yes, call again with the same arguments plus the token.
+        Two-step, nothing is charged without a confirmation_token. Prefer
+        winnr_quote_prewarmed + winnr_purchase_prewarmed_batch (read-only quote,
+        then buy). Called without a token this tool also only returns a quote and
+        a token valid 10 minutes; show it, get an explicit yes, call again with the
+        same arguments plus the token.
 
         $3 per address per month, domain included, no minimum term. The first
         month is charged immediately; if the charge fails nothing is provisioned.
@@ -208,14 +209,34 @@ def register_prewarmed_tools(mcp: FastMCP, client: WinnrClient, config: WinnrCon
             "/v1/prewarmed/purchase", json_body=body, timeout=PURCHASE_TIMEOUT_SECONDS
         ).render()
 
+    @winnr_tool(mcp, sc.READ, READ, title="Quote pre-warmed domains")
+    def winnr_quote_prewarmed(items: list[dict]) -> str:
+        """Price a pre-warmed order WITHOUT buying anything. Read-only, never charges.
+
+        Checks every domain is still available and returns the quote (addresses,
+        monthly total, first month charged at purchase) plus a confirmation_token
+        valid for 10 minutes. Show it; if the user says yes, call
+        winnr_purchase_prewarmed_batch with the SAME items and that token (it takes
+        one domain too). Use this whenever the user wants a price.
+
+        Args:
+            items: 1-25 items, each with "domain" (required), "address_count"
+                (3-50, required) and optionally "custom_usernames" (3-10 names).
+        """
+        order = _normalize_batch(items)
+        if isinstance(order, str):
+            return order
+        return _confirm_prewarmed(client, config, "purchase_prewarmed_batch", order, None) or tool_error(
+            "Could not build a quote.")
+
     @winnr_tool(mcp, sc.PURCHASE, PURCHASE, title="Buy pre-warmed domains")
     def winnr_purchase_prewarmed_batch(items: list[dict], confirmation_token: str | None = None) -> str:
         """Buy pre-warmed addresses on SEVERAL domains as one order and one charge.
         CHARGES THE ACCOUNT'S CARD ON FILE.
 
-        Two-step like winnr_purchase_prewarmed: the first call (no
-        confirmation_token) only checks every domain is still available and
-        returns the quote + token; the second call with the token buys.
+        Two-step: get the quote + confirmation_token with winnr_quote_prewarmed
+        (read-only; calling this tool without a token also only quotes), show it,
+        and after an explicit yes call this tool with the same items and token.
 
         All-or-nothing: every domain is claimed up front; if any was already sold
         or the charge fails, the whole order rolls back and nothing is billed.
@@ -230,41 +251,9 @@ def register_prewarmed_tools(mcp: FastMCP, client: WinnrClient, config: WinnrCon
                 Duplicate domains in one order are rejected.
             confirmation_token: Token from the quote step, after the user said yes
         """
-        if not items:
-            return tool_error("items must contain at least one order item")
-        if len(items) > MAX_BATCH:
-            return tool_error(
-                f"A batch order takes at most {MAX_BATCH} domains, got {len(items)}. Split it up."
-            )
-        order = []
-        seen: set[str] = set()
-        for i, item in enumerate(items):
-            if not isinstance(item, dict) or not is_str(item.get("domain")):
-                return tool_error(f"items[{i}] must be an object with a 'domain'")
-            d = clean_domain(item["domain"])
-            if d in seen:
-                return tool_error(f"Duplicate domain in order: {seg(d)}")
-            seen.add(d)
-            entry: dict = {"domain": d}
-            if "address_count" in item:
-                entry["address_count"] = item["address_count"]
-            if item.get("custom_usernames"):
-                entry["custom_usernames"] = item["custom_usernames"]
-            order.append(entry)
-        for i, entry in enumerate(order):
-            if "custom_usernames" in entry:
-                names = [u.strip().lower() for u in entry["custom_usernames"] if is_str(u)]
-                if not MIN_ADDRESSES <= len(names) <= MAX_CUSTOM_USERNAMES or len(set(names)) != len(names):
-                    return tool_error(f"items[{i}].custom_usernames must be {MIN_ADDRESSES}-{MAX_CUSTOM_USERNAMES} unique names")
-                entry["custom_usernames"] = names
-                entry["address_count"] = len(names)
-            try:
-                count = int(entry.get("address_count"))
-            except (TypeError, ValueError):
-                return tool_error(f"items[{i}].address_count is required (3-50)")
-            if not MIN_ADDRESSES <= count <= MAX_ADDRESSES:
-                return tool_error(f"items[{i}].address_count must be {MIN_ADDRESSES}-{MAX_ADDRESSES}")
-            entry["address_count"] = count
+        order = _normalize_batch(items)
+        if isinstance(order, str):
+            return order
         gate = _confirm_prewarmed(client, config, "purchase_prewarmed_batch", order, confirmation_token)
         if gate is not None:
             return gate
@@ -289,6 +278,46 @@ def register_prewarmed_tools(mcp: FastMCP, client: WinnrClient, config: WinnrCon
         if not d:
             return tool_error("domain is required")
         return client.post("/v1/prewarmed/cancel", json_body={"domain": d}).render()
+
+
+def _normalize_batch(items: list[dict]) -> list[dict] | str:
+    """Validate a batch order; returns cleaned items or a tool_error string."""
+    if not items:
+        return tool_error("items must contain at least one order item")
+    if len(items) > MAX_BATCH:
+        return tool_error(
+            f"A batch order takes at most {MAX_BATCH} domains, got {len(items)}. Split it up."
+        )
+    order = []
+    seen: set[str] = set()
+    for i, item in enumerate(items):
+        if not isinstance(item, dict) or not is_str(item.get("domain")):
+            return tool_error(f"items[{i}] must be an object with a 'domain'")
+        d = clean_domain(item["domain"])
+        if d in seen:
+            return tool_error(f"Duplicate domain in order: {seg(d)}")
+        seen.add(d)
+        entry: dict = {"domain": d}
+        if "address_count" in item:
+            entry["address_count"] = item["address_count"]
+        if item.get("custom_usernames"):
+            entry["custom_usernames"] = item["custom_usernames"]
+        order.append(entry)
+    for i, entry in enumerate(order):
+        if "custom_usernames" in entry:
+            names = [u.strip().lower() for u in entry["custom_usernames"] if is_str(u)]
+            if not MIN_ADDRESSES <= len(names) <= MAX_CUSTOM_USERNAMES or len(set(names)) != len(names):
+                return tool_error(f"items[{i}].custom_usernames must be {MIN_ADDRESSES}-{MAX_CUSTOM_USERNAMES} unique names")
+            entry["custom_usernames"] = names
+            entry["address_count"] = len(names)
+        try:
+            count = int(entry.get("address_count"))
+        except (TypeError, ValueError):
+            return tool_error(f"items[{i}].address_count is required (3-50)")
+        if not MIN_ADDRESSES <= count <= MAX_ADDRESSES:
+            return tool_error(f"items[{i}].address_count must be {MIN_ADDRESSES}-{MAX_ADDRESSES}")
+        entry["address_count"] = count
+    return order
 
 
 def _confirm_prewarmed(client: WinnrClient, config: WinnrConfig, kind: str, order: list[dict], token: str | None) -> str | None:

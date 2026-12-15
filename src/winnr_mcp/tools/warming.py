@@ -58,6 +58,31 @@ def register_warming_tools(mcp: FastMCP, client: WinnrClient, config: WinnrConfi
 
     # ── Write tools ─────────────────────────────────────────────────────
 
+    @winnr_tool(mcp, sc.READ, READ, title="Quote warming")
+    def winnr_quote_warming(user_ids: list[str], emails_per_day: int = 20, rampup_speed: str = "normal") -> str:
+        """Price warming for some mailboxes WITHOUT enabling it. Read-only, never charges.
+
+        Returns the monthly total ($0.60 per mailbox) and a confirmation_token valid
+        10 minutes. Show it; if the user says yes, call winnr_enable_warming with
+        the SAME arguments and that token.
+
+        Args:
+            user_ids: Email user IDs
+            emails_per_day: Target warming volume, 1-20 (default 20)
+            rampup_speed: "slow", "normal" or "fast" (default "normal")
+        """
+        quote = _warming_quote(user_ids, emails_per_day, rampup_speed)
+        if isinstance(quote, str):
+            return quote
+        token, exp = config.confirmer.issue("enable_warming", client.account_id or "", quote)
+        return json.dumps({
+            "quote": quote,
+            "summary": f"Enable warming on {len(quote['mailboxes'])} mailbox(es): {money_line(quote['monthly_total'])}/month, billed when enabled.",
+            "confirmation_token": token,
+            "expires_at": exp,
+            "next_step": "Show the summary to the user. Nothing has been charged. After an explicit yes, call winnr_enable_warming with the same arguments and this confirmation_token.",
+        }, indent=2)
+
     @winnr_tool(mcp, sc.PURCHASE, PURCHASE, title="Enable warming")
     def winnr_enable_warming(
         user_ids: list[str],
@@ -67,9 +92,10 @@ def register_warming_tools(mcp: FastMCP, client: WinnrClient, config: WinnrConfi
     ) -> str:
         """Enable warming on one or more mailboxes. BILLS $0.60 per mailbox per month.
 
-        Two-step, nothing is charged on the first call:
-        1. Call WITHOUT confirmation_token → returns a quote (mailboxes, monthly
-           total) and a confirmation_token valid for 10 minutes.
+        Two-step, nothing is charged without a confirmation_token:
+        1. Get the quote with winnr_quote_warming (read-only; calling this tool
+           without a token also only quotes) → mailboxes, monthly total and a
+           confirmation_token valid for 10 minutes.
         2. Show the quote, get an explicit yes from the user, call again with the
            same arguments plus confirmation_token → warming is enabled and billed.
 
@@ -84,27 +110,11 @@ def register_warming_tools(mcp: FastMCP, client: WinnrClient, config: WinnrConfi
             rampup_speed: "slow", "normal" or "fast" (default "normal")
             confirmation_token: Token from the quote step, after the user said yes
         """
-        if not user_ids or not all(isinstance(u, str) and u.strip() for u in user_ids):
-            return tool_error("user_ids must contain at least one email user ID")
-        ids = sorted({u.strip() for u in user_ids})
-        try:
-            per_day = int(emails_per_day)
-        except (TypeError, ValueError):
-            return tool_error("emails_per_day must be an integer 1-20")
-        if not 1 <= per_day <= MAX_EMAILS_PER_DAY:
-            return tool_error(f"emails_per_day must be 1-{MAX_EMAILS_PER_DAY}")
-        speed = (rampup_speed or "normal").strip().lower()
-        if speed not in RAMPUP_SPEEDS:
-            return tool_error(f"rampup_speed must be one of {', '.join(RAMPUP_SPEEDS)}")
-
-        monthly = round(len(ids) * WARMING_PRICE_PER_MAILBOX, 2)
-        quote = {
-            "mailboxes": ids,
-            "emails_per_day": per_day,
-            "rampup_speed": speed,
-            "price_per_mailbox_per_month": WARMING_PRICE_PER_MAILBOX,
-            "monthly_total": monthly,
-        }
+        quote = _warming_quote(user_ids, emails_per_day, rampup_speed)
+        if isinstance(quote, str):
+            return quote
+        ids, per_day, speed = quote["mailboxes"], quote["emails_per_day"], quote["rampup_speed"]
+        monthly = quote["monthly_total"]
         subject = client.account_id or ""
         if not confirmation_token:
             token, exp = config.confirmer.issue("enable_warming", subject, quote)
@@ -189,3 +199,26 @@ def register_warming_tools(mcp: FastMCP, client: WinnrClient, config: WinnrConfi
         if not body:
             return tool_error("Provide at least one of emails_per_day, rampup_enabled, rampup_speed.")
         return client.patch(f"/v1/warming/{seg(user_id)}/settings", json_body=body).render()
+
+
+def _warming_quote(user_ids: list[str], emails_per_day: int, rampup_speed: str) -> dict | str:
+    """Validate and price a warming request; returns the quote or a tool_error string."""
+    if not user_ids or not all(isinstance(u, str) and u.strip() for u in user_ids):
+        return tool_error("user_ids must contain at least one email user ID")
+    ids = sorted({u.strip() for u in user_ids})
+    try:
+        per_day = int(emails_per_day)
+    except (TypeError, ValueError):
+        return tool_error("emails_per_day must be an integer 1-20")
+    if not 1 <= per_day <= MAX_EMAILS_PER_DAY:
+        return tool_error(f"emails_per_day must be 1-{MAX_EMAILS_PER_DAY}")
+    speed = (rampup_speed or "normal").strip().lower()
+    if speed not in RAMPUP_SPEEDS:
+        return tool_error(f"rampup_speed must be one of {', '.join(RAMPUP_SPEEDS)}")
+    return {
+        "mailboxes": ids,
+        "emails_per_day": per_day,
+        "rampup_speed": speed,
+        "price_per_mailbox_per_month": WARMING_PRICE_PER_MAILBOX,
+        "monthly_total": round(len(ids) * WARMING_PRICE_PER_MAILBOX, 2),
+    }

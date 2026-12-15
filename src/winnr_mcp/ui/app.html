@@ -165,8 +165,8 @@ function domainsView(data) {
       free.length ? h("div", { class: "bar" },
         h("span", { class: "sub" }, n ? `${n} selected · ${money(Math.round(total() * 100) / 100)} one-time` : "Select the domains you want"),
         h("button", { class: "primary", disabled: !n, onclick: () => say(
-          `Buy these ${n} domain${n === 1 ? "" : "s"} with Winnr: ${[...picked].join(", ")}. ` +
-          `Quoted ${money(Math.round(total() * 100) / 100)} total. Show me the final quote before charging.`),
+          `Get me a Winnr quote for these ${n} domain${n === 1 ? "" : "s"}: ${[...picked].join(", ")} ` +
+          `(about ${money(Math.round(total() * 100) / 100)} total). I'll confirm before anything is charged.`),
           text: n ? `Buy ${n} domain${n === 1 ? "" : "s"}` : "Buy" })) : null,
       h("p", { class: "sub", text: "Prices are one-time registrar costs. Nothing is charged until you confirm the quote in the chat." })));
   };
@@ -238,7 +238,7 @@ function prewarmedView(data) {
           h("dt", { text: "Domain age" }), h("dd", { text: d.domain_age_days != null ? `${Math.round(d.domain_age_days / 30)} months` : "–" }),
           h("dt", { text: "Addresses" }), h("dd", { text: String(count || "–") }),
           h("dt", { text: "Price" }), h("dd", { text: count ? `${money(count * 3)}/mo` : "$3/address/mo" })),
-        h("button", { class: "primary", onclick: () => say(`Buy the pre-warmed domain ${d.domain} with Winnr. Check its blocklists and show me the price first.`), text: "Buy this domain" }));
+        h("button", { class: "primary", onclick: () => say(`Get me a Winnr quote for the pre-warmed domain ${d.domain} and check its blocklists. I'll confirm before anything is charged.`), text: "Buy this domain" }));
     })),
     h("p", { class: "sub", text: "Ready to send today: these mailboxes have already been warming. $3 per address per month, no plan needed." })));
 }

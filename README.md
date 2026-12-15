@@ -8,7 +8,7 @@ Lets Claude (web, mobile and desktop), ChatGPT, Claude Code, Cursor, Windsurf, V
 (Copilot) and any other [MCP](https://modelcontextprotocol.io) client manage your domains,
 mailboxes, warming, inbox, pre-warmed marketplace and webhooks through natural language.
 
-**57 tools**, 28 of them read-only, plus 8 resources and 5 prompt playbooks.
+**60 tools**, 31 of them read-only, plus 8 resources and 5 prompt playbooks.
 
 Two ways to run it:
 
@@ -183,6 +183,11 @@ assistant shows the quote, gets an explicit yes, and calls again with the token.
 quote is recomputed at that moment and the token is an HMAC over it, so if a price moved
 or a domain sold, the purchase is refused with a fresh quote instead of a surprise charge.
 
+The quote step also exists as three **read-only** tools (`winnr_quote_domains`,
+`winnr_quote_prewarmed`, `winnr_quote_warming`), so hosts that gate every non-read-only
+tool (Claude's Auto mode blocks anything that can spend money) can still show prices; only
+the final charge call needs the user's approval.
+
 ## How the assistant is guided
 
 The server ships `instructions` to the client (most hosts put them in the system
@@ -220,6 +225,7 @@ read tools are public too.
 | `winnr_get_usage` | Domains / email users / pre-warmed addresses vs limits | read |
 | `winnr_get_billing` | Plan, card on file, limits, and one-click checkout / add-card links | read |
 | `winnr_get_pricing` | Plans and add-on prices (works signed out) | public |
+| `winnr_quote_domains` / `winnr_quote_prewarmed` / `winnr_quote_warming` | Price an order and get its confirmation token; never charges | read |
 | `winnr_list_jobs` | Recent async jobs (status / type filters) | read |
 | `winnr_get_job` | One job's status, progress, result, error | read |
 | `winnr_wait_for_job` | Block until a job finishes, streaming progress notifications | read |

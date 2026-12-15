@@ -18,9 +18,9 @@ from winnr_mcp.server import build_mcp, visible_tools
 from winnr_mcp.tools._common import TOOL_SCOPES
 
 API = "https://api.test.winnr.app"
-TOTAL_TOOLS = 57
-READ_TOOLS = 28  # 25 + winnr_wait_for_job + get_billing + get_pricing
-WRITE_TOOLS = 53  # everything but the 4 money tools
+TOTAL_TOOLS = 60
+READ_TOOLS = 31  # 25 + wait_for_job + get_billing + get_pricing + 3 quote tools
+WRITE_TOOLS = 56  # everything but the 4 money tools
 MONEY_TOOLS = {"winnr_purchase_domains", "winnr_purchase_prewarmed", "winnr_purchase_prewarmed_batch", "winnr_enable_warming"}
 
 
@@ -352,3 +352,48 @@ def test_every_tool_has_a_display_title(config):
     for t in mcp._tool_manager.list_tools():
         assert t.title == t.title.strip() and len(t.title) <= 40, t.title
         assert not t.title.startswith("winnr_"), t.title
+
+
+# ── read-only quote tools (Claude Auto mode blocks purchase tools outright) ──
+
+def test_quote_tools_are_read_only_and_not_money_tools(config):
+    mcp, _ = build(config)
+    tools = {t.name: t for t in mcp._tool_manager.list_tools()}
+    for name in ("winnr_quote_domains", "winnr_quote_prewarmed", "winnr_quote_warming"):
+        assert tools[name].annotations.readOnlyHint is True
+        assert TOOL_SCOPES[name] == sc.READ
+
+
+@respx.mock
+def test_quote_domains_token_is_accepted_by_purchase(config):
+    _search([{"domain": "acmehq.com", "available": True, "price": 12}])
+    purchase = respx.post(f"{API}/v1/domains/purchase").mock(
+        return_value=httpx.Response(202, json={"data": {"job_id": "j1"}})
+    )
+    mcp, _ = build(config)
+    q = call(mcp, "winnr_quote_domains", domains=[{"domain": "acmehq.com"}])
+    assert q["quote"]["total"] == 12.0 and not purchase.called
+    out = call(mcp, "winnr_purchase_domains", domains=[{"domain": "acmehq.com"}], confirmation_token=q["confirmation_token"])
+    assert out["data"]["job_id"] == "j1"
+
+
+@respx.mock
+def test_quote_prewarmed_token_is_accepted_by_batch_purchase(config):
+    respx.get(f"{API}/v1/prewarmed/oldbrand.com").mock(return_value=ok({"domain": "oldbrand.com", "address_count": 5}))
+    buy = respx.post(f"{API}/v1/prewarmed/purchase-batch").mock(return_value=ok({"purchased": 1}))
+    mcp, _ = build(config)
+    items = [{"domain": "oldbrand.com", "address_count": 3}]
+    q = call(mcp, "winnr_quote_prewarmed", items=items)
+    assert q["quote"]["monthly_total"] == 9.0 and not buy.called
+    out = call(mcp, "winnr_purchase_prewarmed_batch", items=items, confirmation_token=q["confirmation_token"])
+    assert out["data"]["purchased"] == 1
+
+
+@respx.mock
+def test_quote_warming_token_is_accepted_by_enable(config):
+    enable = respx.post(f"{API}/v1/warming/enable").mock(return_value=ok({"enabled": 2}))
+    mcp, _ = build(config)
+    q = call(mcp, "winnr_quote_warming", user_ids=["u2", "u1"])
+    assert q["quote"]["monthly_total"] == 1.2 and not enable.called
+    out = call(mcp, "winnr_enable_warming", user_ids=["u1", "u2"], confirmation_token=q["confirmation_token"])
+    assert out["data"]["enabled"] == 2

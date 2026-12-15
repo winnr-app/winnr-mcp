@@ -156,18 +156,42 @@ def register_domain_tools(mcp: FastMCP, client: WinnrClient, config: WinnrConfig
 
     # ── Write tools (only if token has write permission) ────────────────
 
+    @winnr_tool(mcp, sc.READ, READ, title="Quote domains")
+    def winnr_quote_domains(domains: list[dict]) -> str:
+        """Price an order of new domains WITHOUT buying anything. Read-only, never charges.
+
+        Every domain is checked live for availability and price. Returns the quote
+        (per-domain price, total, any plan domain credits) and a confirmation_token
+        valid for 10 minutes. Show the quote; if the user says yes, call
+        winnr_purchase_domains with the SAME domains and that confirmation_token.
+        Use this (not winnr_purchase_domains) whenever the user wants a price.
+
+        Args:
+            domains: 1-100 objects, each with "domain" (required) and optionally
+                "users" (mailboxes: "username" + "name"), "redirect_url", "tags",
+                exactly as winnr_purchase_domains takes them.
+        """
+        order = _normalize_order(domains)
+        if isinstance(order, str):
+            return order
+        quote = _quote_domains(client, order)
+        if isinstance(quote, str):
+            return quote
+        return _quote_response(config, client.account_id or "", order, quote)
+
     @winnr_tool(mcp, sc.PURCHASE, PURCHASE, title="Buy domains")
     def winnr_purchase_domains(domains: list[dict], confirmation_token: str | None = None) -> str:
         """Buy and fully set up new domains. CHARGES THE ACCOUNT'S CARD ON FILE.
 
-        Two-step, nothing is charged on the first call:
-        1. Call WITHOUT confirmation_token → every domain is checked live for
-           availability and price; you get a quote (per-domain price, total, any
-           domain credits) and a confirmation_token valid for 10 minutes.
-        2. Show the quote, get an explicit yes, call again with the SAME domains
-           plus confirmation_token. Prices are re-checked at that moment; if any
-           changed, the order is refused with a fresh quote instead of charging
-           a different amount.
+        Two-step, nothing is charged without a confirmation_token:
+        1. Get the quote with winnr_quote_domains (read-only). It returns the
+           per-domain prices, total, any domain credits and a confirmation_token
+           valid for 10 minutes. (Calling this tool without a token also only
+           quotes, for older clients.)
+        2. Show the quote, get an explicit yes, call this tool with the SAME
+           domains plus confirmation_token. Prices are re-checked at that moment;
+           if any changed, the order is refused with a fresh quote instead of
+           charging a different amount.
 
         Price per domain = registrar cost rounded up + $1. Plan domain credits
         are applied first. The confirmed call is asynchronous: returns a job_id
@@ -188,38 +212,16 @@ def register_domain_tools(mcp: FastMCP, client: WinnrClient, config: WinnrConfig
                 - tags (list[str], optional): tags for organizing the domain
             confirmation_token: Token from the quote step, after the user said yes
         """
-        if not domains:
-            return tool_error("domains must contain at least one order entry")
-        if len(domains) > MAX_PURCHASE:
-            return tool_error(f"Maximum {MAX_PURCHASE} domains per order, got {len(domains)}")
-        order = []
-        for i, entry in enumerate(domains):
-            if not isinstance(entry, dict) or not is_str(entry.get("domain")):
-                return tool_error(f"domains[{i}] must be an object with a 'domain' field")
-            item = {k: entry[k] for k in PURCHASE_ENTRY_KEYS if k in entry}
-            item["domain"] = clean_domain(entry["domain"])
-            item.pop("price", None)  # always re-quoted live below
-            order.append(item)
-        seen: set[str] = set()
-        for item in order:
-            if item["domain"] in seen:
-                return tool_error(f"Duplicate domain in order: {item['domain']}")
-            seen.add(item["domain"])
-
+        order = _normalize_order(domains)
+        if isinstance(order, str):
+            return order
         quote_or_error = _quote_domains(client, order)
         if isinstance(quote_or_error, str):
             return quote_or_error
         quote = quote_or_error
         subject = client.account_id or ""
         if not confirmation_token:
-            token, exp = config.confirmer.issue("purchase_domains", subject, quote)
-            return json.dumps({
-                "quote": quote,
-                "summary": f"Buy {len(order)} domain(s) for {money_line(quote['total'])} one-time (plus any mailboxes/warming you enable later).",
-                "confirmation_token": token,
-                "expires_at": exp,
-                "next_step": "Show the quote to the user. After an explicit yes, call winnr_purchase_domains again with the same domains and this confirmation_token.",
-            }, indent=2)
+            return _quote_response(config, subject, order, quote)
         reason = config.confirmer.verify(confirmation_token, "purchase_domains", subject, quote)
         if reason:
             return tool_error(
@@ -411,6 +413,40 @@ def register_domain_tools(mcp: FastMCP, client: WinnrClient, config: WinnrConfig
         if not cleaned:
             return tool_error("domains must contain at least one domain name")
         return client.post("/v1/domains/check-ns", json_body={"domains": cleaned}).render()
+
+
+def _normalize_order(domains: list[dict]) -> list[dict] | str:
+    """Validate an order; returns the cleaned items or a tool_error string."""
+    if not domains:
+        return tool_error("domains must contain at least one order entry")
+    if len(domains) > MAX_PURCHASE:
+        return tool_error(f"Maximum {MAX_PURCHASE} domains per order, got {len(domains)}")
+    order = []
+    for i, entry in enumerate(domains):
+        if not isinstance(entry, dict) or not is_str(entry.get("domain")):
+            return tool_error(f"domains[{i}] must be an object with a 'domain' field")
+        item = {k: entry[k] for k in PURCHASE_ENTRY_KEYS if k in entry}
+        item["domain"] = clean_domain(entry["domain"])
+        item.pop("price", None)  # always re-quoted live
+        order.append(item)
+    seen: set[str] = set()
+    for item in order:
+        if item["domain"] in seen:
+            return tool_error(f"Duplicate domain in order: {item['domain']}")
+        seen.add(item["domain"])
+    return order
+
+
+def _quote_response(config: WinnrConfig, subject: str, order: list[dict], quote: dict) -> str:
+    token, exp = config.confirmer.issue("purchase_domains", subject, quote)
+    return json.dumps({
+        "quote": quote,
+        "summary": f"Buy {len(order)} domain(s) for {money_line(quote['total'])} one-time (plus any mailboxes/warming you enable later).",
+        "confirmation_token": token,
+        "expires_at": exp,
+        "next_step": "Show the quote to the user. Nothing has been charged. After an explicit yes, call "
+                     "winnr_purchase_domains with the same domains and this confirmation_token.",
+    }, indent=2)
 
 
 def _quote_domains(client: WinnrClient, order: list[dict]) -> dict | str:
