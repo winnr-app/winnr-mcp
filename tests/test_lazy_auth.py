@@ -222,3 +222,9 @@ def test_ui_views_are_linked_and_readable_signed_out(lazy):
     html = content["text"]
     assert 'const VIEW = "domains"' in html and "App=" in html and "export{" not in html
     assert "__VIEW__" not in html and "/*__EXT_APPS__*/" not in html
+
+
+def test_anonymous_get_and_delete_are_405_not_500(lazy):
+    client, _, _ = lazy
+    assert client.get("/mcp", headers={"Accept": "text/event-stream"}).status_code == 405
+    assert client.delete("/mcp").status_code == 405

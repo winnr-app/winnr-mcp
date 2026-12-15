@@ -89,11 +89,13 @@ class LazyAuthGate:
             await self._refuse(send, 401, "invalid_token", "The access token is invalid or expired")
             return
 
-        if scope.get("method") != "POST" or not self.anonymous_enabled():
-            if scope.get("method") == "POST":
-                await self._refuse(send, 401, "invalid_token", "Authentication required")
-                return
-            await self.app(scope, receive, send)  # GET/DELETE: the transport answers (405 when stateless)
+        if scope.get("method") != "POST":
+            # Signed out there is no SSE stream or session to open or close: the
+            # spec answer is 405 (handing GET to the transport here was a 500).
+            await _method_not_allowed(send)
+            return
+        if not self.anonymous_enabled():
+            await self._refuse(send, 401, "invalid_token", "Authentication required")
             return
 
         body = await _read_body(receive)
@@ -125,6 +127,17 @@ class LazyAuthGate:
             ],
         })
         await send({"type": "http.response.body", "body": body})
+
+
+async def _method_not_allowed(send) -> None:
+    body = json.dumps({"jsonrpc": "2.0", "error": {"code": -32000, "message": "Method not allowed."}, "id": None}).encode()
+    await send({
+        "type": "http.response.start",
+        "status": 405,
+        "headers": [(b"content-type", b"application/json"), (b"allow", b"POST"),
+                    (b"content-length", str(len(body)).encode())],
+    })
+    await send({"type": "http.response.body", "body": body})
 
 
 def _set_anonymous():
