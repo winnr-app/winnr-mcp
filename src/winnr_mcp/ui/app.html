@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Winnr</title>
+<style>
+  :root {
+    --bg: var(--color-background-primary, #fff);
+    --bg2: var(--color-background-secondary, #f5f4ed);
+    --fg: var(--color-text-primary, #141413);
+    --fg2: var(--color-text-secondary, #3d3d3a);
+    --fg3: var(--color-text-tertiary, #73726c);
+    --line: var(--color-border-tertiary, rgba(31, 30, 29, .15));
+    --line2: var(--color-border-secondary, rgba(31, 30, 29, .3));
+    --ok-bg: var(--color-background-success, #e9f1dc);
+    --ok-fg: var(--color-text-success, #265b19);
+    --warn-bg: var(--color-background-warning, #f6eedf);
+    --warn-fg: var(--color-text-warning, #5a4815);
+    --bad-fg: var(--color-text-danger, #7f2c28);
+    --inv-bg: var(--color-background-inverse, #141413);
+    --inv-fg: var(--color-text-inverse, #fff);
+    --r: var(--border-radius-md, 8px);
+    --r-lg: var(--border-radius-lg, 12px);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: var(--color-background-primary, #30302e); --bg2: var(--color-background-secondary, #262624);
+      --fg: var(--color-text-primary, #faf9f5); --fg2: var(--color-text-secondary, #c2c0b6); --fg3: var(--color-text-tertiary, #9c9a92);
+      --line: var(--color-border-tertiary, rgba(222, 220, 209, .15)); --line2: var(--color-border-secondary, rgba(222, 220, 209, .3));
+      --ok-bg: var(--color-background-success, #1b4614); --ok-fg: var(--color-text-success, #7ab948);
+      --warn-bg: var(--color-background-warning, #483a0f); --warn-fg: var(--color-text-warning, #d1a041);
+      --bad-fg: var(--color-text-danger, #ee8884); --inv-bg: var(--color-background-inverse, #faf9f5); --inv-fg: var(--color-text-inverse, #141413);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: transparent; color: var(--fg); }
+  body { font-family: var(--font-sans, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
+         font-size: var(--font-text-sm-size, 14px); line-height: 1.45; -webkit-font-smoothing: antialiased; }
+  #root { padding: 12px; padding-bottom: calc(12px + var(--safe-bottom, 0px)); }
+  h2 { font-size: var(--font-heading-sm-size, 15px); font-weight: var(--font-weight-semibold, 600); margin: 0; }
+  .sub { color: var(--fg3); font-size: var(--font-text-xs-size, 12px); }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .between { justify-content: space-between; }
+  .stack > * + * { margin-top: 10px; }
+  .list { border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; background: var(--bg); }
+  .item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; min-height: 44px; }
+  .item + .item { border-top: 1px solid var(--line); }
+  label.item { cursor: pointer; }
+  .item input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--inv-bg); margin: 0; flex: none; }
+  .name { font-weight: var(--font-weight-medium, 500); overflow-wrap: anywhere; flex: 1; min-width: 0; }
+  .price { font-variant-numeric: tabular-nums; color: var(--fg2); white-space: nowrap; }
+  .muted { color: var(--fg3); }
+  .pill { display: inline-flex; align-items: center; border-radius: 999px; padding: 1px 8px; font-size: 12px; white-space: nowrap; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok-fg); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn-fg); }
+  .pill.plain { background: var(--bg2); color: var(--fg2); }
+  button, .btn { font: inherit; border-radius: var(--r); padding: 9px 14px; min-height: 40px; cursor: pointer;
+                 border: 1px solid var(--line2); background: var(--bg); color: var(--fg); }
+  button.primary { background: var(--inv-bg); color: var(--inv-fg); border-color: transparent; font-weight: var(--font-weight-medium, 500); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.link { border: 0; background: none; padding: 0; min-height: 0; color: var(--fg2); text-decoration: underline; text-underline-offset: 3px; }
+  button:focus-visible { outline: 2px solid var(--color-ring-primary, #141413b3); outline-offset: 2px; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+  .card { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 14px; background: var(--bg); display: flex; flex-direction: column; gap: 8px; }
+  .card.current { border-color: var(--line2); background: var(--bg2); }
+  .card > .pill { align-self: flex-start; }
+  .big { font-size: 22px; font-weight: var(--font-weight-semibold, 600); font-variant-numeric: tabular-nums; }
+  .meter { height: 6px; border-radius: 999px; background: var(--bg2); overflow: hidden; }
+  .meter > i { display: block; height: 100%; background: var(--fg2); }
+  .card .grow { flex: 1; }
+  .err { color: var(--bad-fg); }
+  .skel { height: 44px; border-radius: var(--r); background: var(--bg2); animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .55; } }
+  @media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
+  .scroller { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px;
+              scroll-padding-inline: var(--safe-left, 0px); }
+  .scroller > .card { flex: 0 0 min(240px, 82%); scroll-snap-align: start; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 13px; }
+  .kv dt { color: var(--fg3); } .kv dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div id="root" aria-live="polite"><div class="stack"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div></div>
+<script type="module">
+/*__EXT_APPS__*/
+{ // own block scope: the minified client above owns short top-level names (h, S, ...)
+const VIEW = "__VIEW__";
+const root = document.getElementById("root");
+const app = new App({ name: "Winnr", version: "1" }, {}, { autoResize: true });
+
+// ── tiny DOM helper: never innerHTML with data ───────────────────────────
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "text") el.textContent = v;
+    else el.setAttribute(k, v === true ? "" : String(v));
+  }
+  for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) el.append(kid instanceof Node ? kid : String(kid));
+  return el;
+}
+const money = (n) => (typeof n === "number" ? "$" + (Number.isInteger(n) ? n : n.toFixed(2)) : "");
+const render = (...nodes) => root.replaceChildren(...nodes);
+
+function parse(result) {
+  try {
+    const text = result?.content?.find?.((c) => c.type === "text")?.text;
+    if (text) return JSON.parse(text);
+    if (result?.structuredContent?.result) return JSON.parse(result.structuredContent.result);
+  } catch {}
+  return null;
+}
+
+async function say(text) {
+  try { await app.sendMessage({ role: "user", content: [{ type: "text", text }] }); } catch {}
+}
+async function go(url) {
+  try {
+    const r = await app.openLink({ url });
+    if (r?.isError) showLinkFallback(url);
+  } catch { showLinkFallback(url); }
+}
+function showLinkFallback(url) {
+  root.append(h("p", { class: "sub" }, "Your browser blocked the link. Open it here: ", h("a", { href: url, target: "_blank", rel: "noopener" }, url)));
+}
+function errorView(payload) {
+  const msg = payload?.error?.message || "Something went wrong.";
+  render(h("p", { class: "err", text: msg }));
+}
+
+// ── domains: availability + price, pick, then hand the order to Claude ──
+function domainsView(data) {
+  const rows = Array.isArray(data?.results) ? data.results : data?.domain ? [data] : [];
+  const free = rows.filter((r) => r.available === true && typeof r.price === "number");
+  const taken = rows.filter((r) => r.available === false);
+  const unknown = rows.length - free.length - taken.length;
+  const picked = new Set(free.slice(0, 3).map((r) => r.domain));
+  const SHOW = 8;
+  let expanded = false;
+
+  const total = () => free.filter((r) => picked.has(r.domain)).reduce((s, r) => s + r.price, 0);
+  const draw = () => {
+    if (!rows.length) return render(h("p", { class: "muted", text: "No domains checked." }));
+    const visible = expanded ? free : free.slice(0, SHOW);
+    const list = free.length
+      ? h("div", { class: "list" }, visible.map((r) =>
+          h("label", { class: "item" },
+            h("input", { type: "checkbox", checked: picked.has(r.domain), "aria-label": r.domain,
+                         onchange: (e) => { e.target.checked ? picked.add(r.domain) : picked.delete(r.domain); draw(); } }),
+            h("span", { class: "name", text: r.domain }),
+            h("span", { class: "price", text: money(r.price) }))))
+      : h("p", { class: "muted", text: "None of these are available. Ask for more name ideas." });
+    const n = picked.size;
+    render(h("div", { class: "stack" },
+      h("div", { class: "row between" },
+        h("h2", { text: free.length ? `${free.length} available` : "Domain check" }),
+        h("span", { class: "sub", text: [taken.length ? `${taken.length} taken` : "", unknown ? `${unknown} unconfirmed` : ""].filter(Boolean).join(" · ") })),
+      list,
+      free.length > SHOW && !expanded ? h("button", { class: "link", onclick: () => { expanded = true; draw(); }, text: `Show all ${free.length}` }) : null,
+      free.length ? h("div", { class: "bar" },
+        h("span", { class: "sub" }, n ? `${n} selected · ${money(Math.round(total() * 100) / 100)} one-time` : "Select the domains you want"),
+        h("button", { class: "primary", disabled: !n, onclick: () => say(
+          `Buy these ${n} domain${n === 1 ? "" : "s"} with Winnr: ${[...picked].join(", ")}. ` +
+          `Quoted ${money(Math.round(total() * 100) / 100)} total. Show me the final quote before charging.`),
+          text: n ? `Buy ${n} domain${n === 1 ? "" : "s"}` : "Buy" })) : null,
+      h("p", { class: "sub", text: "Prices are one-time registrar costs. Nothing is charged until you confirm the quote in the chat." })));
+  };
+  draw();
+}
+
+// ── plans: pricing (signed out) or billing (signed in) ──────────────────
+function plansView(data) {
+  const plans = Array.isArray(data?.plans) ? data.plans : [];
+  const billing = "limits" in (data || {});
+  const current = billing ? data.plan : null;
+  const meter = (label, used, limit) => limit ? h("div", {},
+    h("div", { class: "row between sub" }, h("span", { text: label }), h("span", { text: `${used} / ${limit}` })),
+    h("div", { class: "meter" }, h("i", { style: `width:${Math.min(100, Math.round((used / limit) * 100))}%` }))) : null;
+
+  const cards = plans.map((p) => {
+    const isCurrent = current === p.id;
+    let action = null;
+    if (isCurrent) action = h("span", { class: "pill ok", text: "Current plan" });
+    else if (p.checkout_url) action = h("button", { class: "primary", onclick: () => go(p.checkout_url), text: `Subscribe · ${money(p.price_monthly_usd)}/mo` });
+    else if (!billing) action = h("button", { onclick: () => say(`I want to sign up for Winnr's ${p.name} plan.`), text: `Choose ${p.name}` });
+    else if (!current) action = h("span", { class: "sub", text: "Checkout unavailable here: use billing settings." });
+    return h("div", { class: "card" + (isCurrent ? " current" : "") },
+      h("h2", { text: p.name }),
+      h("div", {}, h("span", { class: "big", text: money(p.price_monthly_usd) }), h("span", { class: "sub", text: " / month" })),
+      h("div", { class: "sub grow", text: `${p.mailboxes_included} mailboxes · ${p.domains_included} domains` }),
+      isCurrent && billing ? h("div", { class: "stack" },
+        meter("Mailboxes", data.limits.mailboxes_used || 0, data.limits.mailboxes || 0),
+        meter("Domains", data.limits.domains_used || 0, data.limits.domains || 0)) : null,
+      action);
+  });
+
+  const addOns = (data?.add_ons || []).filter((a) => typeof a.price_usd === "number")
+    .map((a) => `${a.name} ${money(a.price_usd)}/${(a.unit || "").replace(" / ", "/")}`).join(" · ");
+
+  const footer = [];
+  if (billing && data.update_payment_url && (!data.has_payment_method || ["past_due", "unpaid"].includes(data.plan_status))) {
+    footer.push(h("button", { onclick: () => go(data.update_payment_url),
+      text: data.has_payment_method ? "Update card" : "Add a card" }));
+  }
+  if (billing && current && data.manage_url) footer.push(h("button", { class: "link", onclick: () => go(data.manage_url), text: "Billing settings" }));
+
+  render(h("div", { class: "stack" },
+    h("div", { class: "row between" },
+      h("h2", { text: billing ? (current ? "Your Winnr plan" : "Choose a plan") : "Winnr pricing" }),
+      billing && data.plan_status && current ? h("span", { class: "pill " + (data.plan_status === "active" ? "plain" : "warn"), text: data.plan_status.replace("_", " ") }) : null),
+    h("div", { class: "cards" }, cards),
+    addOns ? h("p", { class: "sub", text: `Add-ons: ${addOns}. Domains at registrar cost.` }) : null,
+    footer.length ? h("div", { class: "row" }, footer) : null,
+    billing && !current ? h("p", { class: "sub", text: "Checkout opens Stripe in your browser. Come back here when you're done." }) : null));
+}
+
+// ── pre-warmed marketplace ───────────────────────────────────────────────
+function prewarmedView(data) {
+  const items = (Array.isArray(data?.domains) ? data.domains : data?.domain ? [data] : []).slice(0, 8);
+  if (!items.length) return render(h("p", { class: "muted", text: "No pre-warmed domains match right now." }));
+  const total = data?.pagination?.total;
+  const health = (s) => h("span", { class: "pill " + (s >= 90 ? "ok" : s >= 75 ? "plain" : "warn"), text: `Health ${s ?? "?"}` });
+  render(h("div", { class: "stack" },
+    h("div", { class: "row between" }, h("h2", { text: "Pre-warmed domains" }), h("span", { class: "sub", text: total ? `${total} available` : "" })),
+    h("div", { class: "scroller", role: "list" }, items.map((d) => {
+      const count = d.address_count || (Array.isArray(d.addresses) ? d.addresses.length : 0);
+      return h("div", { class: "card", role: "listitem" },
+        h("div", { class: "name", text: d.domain }),
+        h("div", { class: "row" }, health(d.avg_health_score ?? d.health_score),
+          d.blocklist_status === "clean" ? h("span", { class: "pill plain", text: "Not blocklisted" }) : null),
+        h("dl", { class: "kv grow" },
+          h("dt", { text: "Warming" }), h("dd", { text: d.warming_days != null ? `${d.warming_days} days` : "–" }),
+          h("dt", { text: "Domain age" }), h("dd", { text: d.domain_age_days != null ? `${Math.round(d.domain_age_days / 30)} months` : "–" }),
+          h("dt", { text: "Addresses" }), h("dd", { text: String(count || "–") }),
+          h("dt", { text: "Price" }), h("dd", { text: count ? `${money(count * 3)}/mo` : "$3/address/mo" })),
+        h("button", { class: "primary", onclick: () => say(`Buy the pre-warmed domain ${d.domain} with Winnr. Check its blocklists and show me the price first.`), text: "Buy this domain" }));
+    })),
+    h("p", { class: "sub", text: "Ready to send today: these mailboxes have already been warming. $3 per address per month, no plan needed." })));
+}
+
+const VIEWS = { domains: domainsView, plans: plansView, prewarmed: prewarmedView };
+
+function show(result) {
+  const payload = parse(result);
+  if (!payload) return render(h("p", { class: "muted", text: "No data." }));
+  if (payload.error || result?.isError) return errorView(payload);
+  (VIEWS[VIEW] || (() => render(h("pre", { text: JSON.stringify(payload.data, null, 2) }))))(payload.data);
+}
+
+function applyContext(ctx) {
+  if (!ctx) return;
+  try { if (ctx.theme) applyDocumentTheme(ctx.theme); } catch {}
+  try { if (ctx.styles?.variables) applyHostStyleVariables(ctx.styles.variables); } catch {}
+  try { if (ctx.styles?.css?.fonts) applyHostFonts(ctx.styles.css.fonts); } catch {}
+  const inset = ctx.safeAreaInsets;
+  if (inset) {
+    document.documentElement.style.setProperty("--safe-bottom", (inset.bottom || 0) + "px");
+    document.documentElement.style.setProperty("--safe-left", (inset.left || 0) + "px");
+  }
+}
+
+app.ontoolresult = show;
+app.onhostcontextchanged = applyContext;
+await app.connect();
+applyContext(app.getHostContext());
+}
+</script>
+</body>
+</html>

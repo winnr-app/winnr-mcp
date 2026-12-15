@@ -9,6 +9,7 @@ import json
 from winnr_mcp.client import WinnrClient
 from winnr_mcp import scopes as sc
 from winnr_mcp.config import WinnrConfig
+from winnr_mcp import ui
 from winnr_mcp.tools._common import READ, winnr_tool
 
 
@@ -37,7 +38,7 @@ def register_account_tools(mcp: FastMCP, client: WinnrClient, config: WinnrConfi
         """
         return client.get("/v1/account/usage").render()
 
-    @winnr_tool(mcp, sc.READ, READ, title="Get billing and plans")
+    @winnr_tool(mcp, sc.READ, READ, title="Get billing and plans", meta=ui.tool_meta("plans"))
     def winnr_get_billing() -> str:
         """Plan, billing status, card on file, limits, prices, and the links to pay.
 
@@ -59,7 +60,7 @@ def register_account_tools(mcp: FastMCP, client: WinnrClient, config: WinnrConfi
         """
         return client.get("/v1/billing").render()
 
-    @winnr_tool(mcp, sc.READ, READ, public=True, title="Get Winnr pricing")
+    @winnr_tool(mcp, sc.READ, READ, public=True, title="Get Winnr pricing", meta=ui.tool_meta("plans"))
     def winnr_get_pricing() -> str:
         """Winnr's plans and add-on prices. Works without signing in.
 

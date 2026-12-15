@@ -119,8 +119,10 @@ def build_code() -> Path:
     BUILD.mkdir(parents=True, exist_ok=True)
     src = ROOT / "src" / "winnr_mcp"
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
-        for f in sorted(src.rglob("*.py")):
-            z.write(f, f.relative_to(ROOT / "src"))
+        for f in sorted(src.rglob("*")):
+            # .py plus the MCP Apps assets in winnr_mcp/ui (html, js, license)
+            if f.is_file() and "__pycache__" not in f.parts and f.suffix in (".py", ".html", ".js", "") :
+                z.write(f, f.relative_to(ROOT / "src"))
         # importlib.metadata needs a dist-info for __version__
         version = _version()
         z.writestr(f"winnr_mcp-{version}.dist-info/METADATA", f"Metadata-Version: 2.1\nName: winnr-mcp\nVersion: {version}\n")

@@ -9,6 +9,7 @@ from mcp.server.fastmcp import FastMCP
 from winnr_mcp import scopes as sc
 from winnr_mcp.client import WinnrClient
 from winnr_mcp.config import WinnrConfig
+from winnr_mcp import ui
 from winnr_mcp.tools._common import (
     DESTRUCTIVE,
     PURCHASE,
@@ -47,7 +48,7 @@ def register_prewarmed_tools(mcp: FastMCP, client: WinnrClient, config: WinnrCon
 
     # ── Read tools ──────────────────────────────────────────────────────
 
-    @winnr_tool(mcp, sc.READ, READ, public=True, title="Browse pre-warmed domains")
+    @winnr_tool(mcp, sc.READ, READ, public=True, title="Browse pre-warmed domains", meta=ui.tool_meta("prewarmed"))
     def winnr_browse_prewarmed(
         search: str | None = None,
         sort_by: str = "health",

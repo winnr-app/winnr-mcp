@@ -78,3 +78,17 @@ still works for every other client.
 
 Billing: `winnr_get_billing` -> winnr-api `GET /v1/billing` (signed plan checkout + add-card links,
 no dashboard login). Every 402 / "no_subscription" / mailbox-limit error tells the model to call it.
+
+## MCP Apps views (`src/winnr_mcp/ui/`)
+
+`app.html` is ONE single-file page; `ui.html(view)` bakes the view name in and inlines the vendored
+`@modelcontextprotocol/ext-apps` 1.7.5 browser client (`ext_apps_app_with_deps.js`, its trailing
+`export{}` rewritten to local consts; our code sits in its own block because the minified bundle
+owns short top-level names like `h`). Views: `domains` (winnr_search_domains[_bulk]), `plans`
+(winnr_get_pricing / winnr_get_billing), `prewarmed` (winnr_browse_prewarmed), attached with
+`meta=ui.tool_meta(view)`, served as `ui://winnr/<view>.html` (`text/html;profile=mcp-app`, empty CSP
+allowlists: the page never touches the network). Buttons only `ui/open-link` (Stripe checkout links
+from /v1/billing) or `ui/message` (asks the assistant to buy, which then runs the normal quote ->
+confirm flow): keep it that way, in-chat purchases are not allowed by Claude's directory policy.
+`ui://` reads are allowed signed out (lazy_auth). `scripts/deploy_remote.py` ships .html/.js too.
+To upgrade the client: replace the bundle from the npm tarball's `dist/src/app-with-deps.js`.

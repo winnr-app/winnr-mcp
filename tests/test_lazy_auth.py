@@ -203,3 +203,22 @@ def test_cimd_full_token_exchange_and_refresh(lazy):
     assert minted["name"] == "MCP · Claude" and minted["client_id"] == CLAUDE_CIMD
     r = client.post("/token", data={"grant_type": "refresh_token", "refresh_token": tok["refresh_token"], "client_id": CLAUDE_CIMD})
     assert r.status_code == 200, r.text
+
+
+# ── MCP Apps views ──────────────────────────────────────────────────────
+
+def test_ui_views_are_linked_and_readable_signed_out(lazy):
+    client, _, _ = lazy
+    tools = {t["name"]: t for t in anon(client, "tools/list").json()["result"]["tools"]}
+    for name, view in [("winnr_search_domains_bulk", "domains"), ("winnr_search_domains", "domains"),
+                       ("winnr_get_pricing", "plans"), ("winnr_get_billing", "plans"), ("winnr_browse_prewarmed", "prewarmed")]:
+        meta = tools[name]["_meta"]
+        assert meta["ui"]["resourceUri"] == f"ui://winnr/{view}.html" == meta["ui/resourceUri"]
+    r = anon(client, "resources/read", {"uri": "ui://winnr/domains.html"})
+    assert r.status_code == 200
+    content = r.json()["result"]["contents"][0]
+    assert content["mimeType"] == "text/html;profile=mcp-app"
+    assert content["_meta"]["ui"]["csp"] == {"connectDomains": [], "resourceDomains": []}
+    html = content["text"]
+    assert 'const VIEW = "domains"' in html and "App=" in html and "export{" not in html
+    assert "__VIEW__" not in html and "/*__EXT_APPS__*/" not in html

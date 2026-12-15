@@ -36,6 +36,13 @@ server answers HTTP 401 and your client shows its sign-in prompt (Claude: an inl
 retried. To subscribe, the assistant calls `winnr_get_billing` and hands you a one-click
 Stripe checkout link (no dashboard login needed).
 
+**Interactive views (MCP Apps).** In Claude (web, desktop, mobile), ChatGPT and other hosts
+that support MCP Apps, domain search shows a pick-and-buy list with live prices, pricing and
+billing show plan cards with one-click Stripe checkout, and the pre-warmed marketplace shows
+browsable cards. Buttons never charge anything: a purchase is sent back into the chat, where
+the assistant shows the exact quote and waits for your yes. Other clients get the same data as
+text.
+
 Clients identify themselves with a Client ID Metadata Document (Claude) or register
 dynamically (RFC 7591), then you choose what the assistant may do:
 

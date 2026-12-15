@@ -25,6 +25,7 @@ from winnr_mcp.tools.jobs import register_job_tools
 from winnr_mcp.tools.prewarmed import register_prewarmed_tools
 from winnr_mcp.tools.warming import register_warming_tools
 from winnr_mcp.tools.webhooks import register_webhook_tools
+from winnr_mcp.ui import register_ui_resources
 
 # Sent to the client as the server's `instructions`. Hosts typically place it
 # in the model's system context, so it carries the rules an operator would
@@ -105,6 +106,7 @@ def build_mcp(
     register_export_tools(mcp, client, config)
     register_webhook_tools(mcp, client, config)
     register_resources(mcp, client, config)
+    register_ui_resources(mcp)
     register_prompts(mcp)
 
     install_scope_filter(mcp)

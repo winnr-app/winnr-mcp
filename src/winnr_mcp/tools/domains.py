@@ -9,6 +9,7 @@ from mcp.server.fastmcp import FastMCP
 from winnr_mcp import scopes as sc
 from winnr_mcp.client import WinnrClient
 from winnr_mcp.config import WinnrConfig
+from winnr_mcp import ui
 from winnr_mcp.tools._common import (
     money_line,
     winnr_tool,
@@ -79,7 +80,7 @@ def register_domain_tools(mcp: FastMCP, client: WinnrClient, config: WinnrConfig
         """
         return client.get(f"/v1/domains/{seg(domain_id)}").render()
 
-    @winnr_tool(mcp, sc.READ, READ, public=True, title="Check one domain")
+    @winnr_tool(mcp, sc.READ, READ, public=True, title="Check one domain", meta=ui.tool_meta("domains"))
     def winnr_search_domains(domain: str) -> str:
         """Check whether ONE domain is available to register, with Winnr's price in USD.
 
@@ -95,7 +96,7 @@ def register_domain_tools(mcp: FastMCP, client: WinnrClient, config: WinnrConfig
             return tool_error("domain must be a full domain name like example.com")
         return client.get("/v1/domains/search", params={"domain": d}).render()
 
-    @winnr_tool(mcp, sc.READ, READ, public=True, title="Check domains in bulk")
+    @winnr_tool(mcp, sc.READ, READ, public=True, title="Check domains in bulk", meta=ui.tool_meta("domains"))
     def winnr_search_domains_bulk(domains: list[str]) -> str:
         """Check availability and price for up to 100 domains in one call.
 
