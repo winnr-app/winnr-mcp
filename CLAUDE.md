@@ -53,3 +53,28 @@ the `winnr-team` user, never a personal account (the `io.github.*` namespace is 
 Commit as `Winnr <engineering@winnr.app>` and push only as the `winnr-team` GitHub user (Owner of `winnr-app`,
 classic PAT in SSM `/winnr/github/BOT_TOKEN`, expires 2027-01-18). The local clone has a repo-local
 `credential.helper` that reads that token, so a plain `git push` already does this.
+
+## Signed-out use (lazy auth) on the hosted server
+
+`remote/lazy_auth.py` replaces the SDK's `/mcp` guard: with NO bearer token a client may
+`initialize`, list every tool, and call the PUBLIC tools (`tools/_common.PUBLIC_TOOLS`:
+domain search, pricing, pre-warmed catalog; mark with `winnr_tool(..., public=True)`, read
+tools only). Anything else signed out gets HTTP 401 + `WWW-Authenticate` (resource_metadata +
+`scope="read write purchase"`) BEFORE the SDK runs, which is what makes Claude show its
+Connect card and retry. A sent-but-invalid token is always 401. Signed-out public calls run on
+the **anonymous catalog token**: SSM `/winnr/mcp/PUBLIC_API_TOKEN`, a READ-only api token
+(`source: mcp_public_catalog`) on an internal no-plan account (named in the SSM description). The client
+resolver hands it out only inside a public tool (`in_public_call()`). Never revoke it, never give
+that account a plan or a registrar pin (prices would stop matching a new signup's). If the
+parameter is missing the server falls back to "everything needs sign-in". Public tools must
+never echo account data: `winnr_get_pricing` strips `/v1/billing` down to prices.
+
+The same module serves our discovery docs (PRM at both RFC 9728 paths with all three scopes;
+AS metadata with `token_endpoint_auth_methods_supported` incl. `none` and
+`client_id_metadata_document_supported: true`). CIMD clients (`client_id` = https URL, e.g.
+Claude's `https://claude.ai/oauth/mcp-oauth-client-metadata`) are handled in `remote/cimd.py`
+(SSRF-guarded fetch, 1h cache in the OAuth table, loopback redirects match without port). DCR
+still works for every other client.
+
+Billing: `winnr_get_billing` -> winnr-api `GET /v1/billing` (signed plan checkout + add-card links,
+no dashboard login). Every 402 / "no_subscription" / mailbox-limit error tells the model to call it.

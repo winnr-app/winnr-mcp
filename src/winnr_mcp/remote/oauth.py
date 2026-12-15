@@ -35,10 +35,13 @@ from mcp.server.auth.provider import (
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 
 from winnr_mcp import scopes as sc
+from winnr_mcp.remote import cimd
 from winnr_mcp.remote.firebase_auth import FirebaseAuth, Identity
 from winnr_mcp.remote.store import OAuthStore
 
-REQUEST_TTL = 10 * 60
+# Long enough for a brand-new user to create an account (and pay) on the
+# consent page before coming back.
+REQUEST_TTL = 30 * 60
 CODE_TTL = 5 * 60
 ACCESS_TTL = 60 * 60
 REFRESH_TTL = 30 * 24 * 60 * 60
@@ -82,6 +85,8 @@ class WinnrOAuthProvider(OAuthAuthorizationServerProvider[AuthorizationCode, Ref
     # ── clients ──────────────────────────────────────────────────────────
 
     async def get_client(self, client_id: str) -> OAuthClientInformationFull | None:
+        if cimd.is_cimd_client_id(client_id):
+            return await self._cimd_client(client_id)
         item = self.store.get(f"client#{client_id}")
         if not item:
             return None
@@ -90,6 +95,21 @@ class WinnrOAuthProvider(OAuthAuthorizationServerProvider[AuthorizationCode, Ref
         if not all(redirect_uri_is_safe(u) for u in client.redirect_uris or []):
             return None
         return client
+
+    async def _cimd_client(self, client_id: str) -> OAuthClientInformationFull | None:
+        """Client identified by its metadata document URL (remote/cimd.py)."""
+        key = f"cimd#{client_id}"
+        cached = self.store.get(key)
+        doc = cached.get("doc") if cached and cached.get("expires_at", 0) > time.time() else None
+        if doc is None:
+            doc = await self._fetch_cimd(client_id)
+            if doc is None:
+                return None
+            self.store.put(key, {"doc": doc, "expires_at": int(time.time()) + cimd.CACHE_TTL}, ttl_seconds=cimd.CACHE_TTL)
+        return cimd.client_from_document(client_id, doc, redirect_uri_is_safe)
+
+    async def _fetch_cimd(self, client_id: str):  # seam for tests
+        return await cimd.fetch_document(client_id)
 
     async def register_client(self, client_info: OAuthClientInformationFull) -> None:
         for uri in client_info.redirect_uris or []:

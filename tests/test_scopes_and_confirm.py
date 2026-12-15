@@ -18,9 +18,9 @@ from winnr_mcp.server import build_mcp, visible_tools
 from winnr_mcp.tools._common import TOOL_SCOPES
 
 API = "https://api.test.winnr.app"
-TOTAL_TOOLS = 55
-READ_TOOLS = 26  # 25 + winnr_wait_for_job
-WRITE_TOOLS = 51  # everything but the 4 money tools
+TOTAL_TOOLS = 57
+READ_TOOLS = 28  # 25 + winnr_wait_for_job + get_billing + get_pricing
+WRITE_TOOLS = 53  # everything but the 4 money tools
 MONEY_TOOLS = {"winnr_purchase_domains", "winnr_purchase_prewarmed", "winnr_purchase_prewarmed_batch", "winnr_enable_warming"}
 
 

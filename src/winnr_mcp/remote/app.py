@@ -22,10 +22,12 @@ from winnr_mcp import scopes as sc
 from winnr_mcp.client import ClientProxy, WinnrClient
 from winnr_mcp.config import DEFAULT_API_URL, WinnrConfig
 from winnr_mcp.confirm import Confirmer
+from winnr_mcp.remote import lazy_auth
 from winnr_mcp.remote.firebase_auth import FirebaseAuth
 from winnr_mcp.remote.oauth import WinnrOAuthProvider
 from winnr_mcp.remote.store import DynamoStore, MemoryStore, OAuthStore
 from winnr_mcp.server import build_mcp
+from winnr_mcp.tools._common import PUBLIC_TOOLS, in_public_call
 
 # API Gateway HTTP APIs cut responses at 30s.
 REMOTE_MAX_WAIT_SECONDS = 25
@@ -100,6 +102,29 @@ def _confirm_secret() -> bytes:
     )["Parameter"]["Value"].encode()
 
 
+_MISSING = object()
+
+
+def _public_api_token() -> str | None:
+    """Read-only token for anonymous public-tool calls (lazy auth), or None.
+
+    It belongs to an internal account (CLAUDE.md "Anonymous catalog token") and
+    only ever serves the PUBLIC_TOOLS: the resolver refuses it anywhere else.
+    """
+    raw = os.environ.get("WINNR_PUBLIC_API_TOKEN", "").strip()
+    if raw:
+        return raw
+    try:
+        import boto3
+
+        return boto3.client("ssm", region_name="us-east-1").get_parameter(
+            Name="/winnr/mcp/PUBLIC_API_TOKEN", WithDecryption=True
+        )["Parameter"]["Value"].strip() or None
+    except Exception as exc:  # noqa: BLE001 - no token: every tool needs sign-in, as before
+        print(f"winnr-mcp remote: no public catalog token ({type(exc).__name__}); lazy auth off", flush=True)
+        return None
+
+
 def create_app(
     *,
     store: OAuthStore | None = None,
@@ -108,6 +133,7 @@ def create_app(
     dashboard_url: str | None = None,
     api_url: str | None = None,
     confirm_secret: bytes | None = None,
+    public_api_token: str | None | object = _MISSING,
 ) -> Starlette:
     issuer = (issuer or os.environ.get("WINNR_MCP_ISSUER", "https://mcp.winnr.app")).rstrip("/")
     dashboard_url = (dashboard_url or os.environ.get("WINNR_DASHBOARD_URL", "https://app.winnr.app")).rstrip("/")
@@ -128,10 +154,15 @@ def create_app(
 
     # One WinnrClient per api token, reused across requests in a warm container.
     clients: dict[str, tuple[WinnrClient, float]] = {}
+    public_token = _public_api_token() if public_api_token is _MISSING else public_api_token
+    public_client = WinnrClient(config, api_token=public_token) if public_token else None
 
     def resolve() -> WinnrClient:
         access = get_access_token()
         if access is None:
+            # Signed out (lazy auth): only a public tool may run, on the catalog token.
+            if public_client is not None and in_public_call():
+                return public_client
             raise NotAuthenticated("no access token on this request")
         session = provider.session(access.token)
         if session is None:
@@ -233,6 +264,8 @@ def create_app(
         })
 
     app = mcp.streamable_http_app()
+    _install_lazy_auth_and_discovery(app, issuer=issuer, docs_url=f"{dashboard_url}/mcp",
+                                     anonymous_enabled=public_client is not None)
     app.add_middleware(PublicClientFormCompat)
     app.add_middleware(
         CORSMiddleware,
@@ -245,6 +278,37 @@ def create_app(
     app.state.provider = provider
     app.state.mcp = mcp
     return app
+
+
+def _install_lazy_auth_and_discovery(app: Starlette, *, issuer: str, docs_url: str, anonymous_enabled: bool) -> None:
+    """Swap the SDK's /mcp guard and discovery routes for ours (remote/lazy_auth.py)."""
+    from starlette.routing import Route
+
+    prm_url = f"{issuer}/.well-known/oauth-protected-resource/mcp"
+    replaced: list = []
+    for route in app.router.routes:
+        path = getattr(route, "path", None)
+        if path == "/mcp":
+            inner = getattr(route.endpoint, "app", route.endpoint)  # unwrap RequireAuthMiddleware
+            gate = lazy_auth.LazyAuthGate(
+                inner,
+                resource_metadata_url=prm_url,
+                public_tools=lambda: PUBLIC_TOOLS,
+                anonymous_enabled=lambda: anonymous_enabled,
+            )
+            replaced.append(Route("/mcp", endpoint=gate))
+        elif path in ("/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-authorization-server"):
+            continue
+        else:
+            replaced.append(route)
+    prm = lazy_auth.json_endpoint(lambda: lazy_auth.protected_resource_metadata(issuer, docs_url))
+    asm = lazy_auth.json_endpoint(lambda: lazy_auth.authorization_server_metadata(issuer, docs_url))
+    replaced[:0] = [
+        Route("/.well-known/oauth-protected-resource/mcp", prm, methods=["GET", "OPTIONS"]),
+        Route("/.well-known/oauth-protected-resource", prm, methods=["GET", "OPTIONS"]),
+        Route("/.well-known/oauth-authorization-server", asm, methods=["GET", "OPTIONS"]),
+    ]
+    app.router.routes[:] = replaced
 
 
 def error_json(message: str) -> str:

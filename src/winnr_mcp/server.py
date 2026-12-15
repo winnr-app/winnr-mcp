@@ -40,6 +40,11 @@ Mailboxes are also addressable by full email address in inbox tools (the `mailbo
 - Async: purchases, domain setup, mailbox creation and deletion return a `job_id`. Use \
 winnr_wait_for_job (it streams progress) rather than polling winnr_get_job in a loop; new domains \
 take a few minutes (DNS + mail server), mailboxes about a minute.
+- Signing in and paying: domain search (winnr_search_domains_bulk), pricing (winnr_get_pricing) and \
+the pre-warmed marketplace work before the user has signed in. Any other tool asks the user to \
+connect their Winnr account (new users can create one on that page in under a minute). If the \
+account has no plan or no card, call winnr_get_billing and give the user its one-click checkout \
+link; plans are Startup $69/mo and Enterprise $189/mo. Confirm with winnr_get_billing after they pay.
 - Money: winnr_purchase_domains, winnr_purchase_prewarmed, winnr_purchase_prewarmed_batch and \
 winnr_enable_warming charge the customer's card and are two-step. The first call returns a quote \
 and a confirmation_token and charges nothing. Show the quote, get an explicit yes from the user, \
@@ -117,6 +122,10 @@ def install_scope_filter(mcp: FastMCP) -> None:
 
     async def list_tools() -> list[MCPTool]:
         allowed = sc.current_scopes()
+        # A signed-out remote session (lazy auth) sees EVERY tool: calling a
+        # protected one is what makes the client show its sign-in prompt.
+        if sc.ANONYMOUS in allowed:
+            allowed = frozenset(sc.ALL_SCOPES)
         return [
             MCPTool(
                 name=info.name,

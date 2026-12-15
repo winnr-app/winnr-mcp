@@ -8,7 +8,7 @@ Lets Claude (web, mobile and desktop), ChatGPT, Claude Code, Cursor, Windsurf, V
 (Copilot) and any other [MCP](https://modelcontextprotocol.io) client manage your domains,
 mailboxes, warming, inbox, pre-warmed marketplace and webhooks through natural language.
 
-**55 tools**, 26 of them read-only, plus 8 resources and 5 prompt playbooks.
+**57 tools**, 28 of them read-only, plus 8 resources and 5 prompt playbooks.
 
 Two ways to run it:
 
@@ -25,8 +25,19 @@ Two ways to run it:
 
 ## Hosted server
 
-Add `https://mcp.winnr.app/mcp` as a custom connector / remote MCP server. The client
-registers itself (RFC 7591), sends you to Winnr to sign in, and you choose what it may do:
+Add `https://mcp.winnr.app/mcp` as a custom connector / remote MCP server.
+
+**No account needed to start.** Domain search (`winnr_search_domains`,
+`winnr_search_domains_bulk`), pricing (`winnr_get_pricing`) and the pre-warmed marketplace
+(`winnr_browse_prewarmed`, `winnr_get_prewarmed_domain`, `winnr_check_prewarmed_blocklist`)
+work signed out. The first time the assistant calls anything that needs your account, the
+server answers HTTP 401 and your client shows its sign-in prompt (Claude: an inline
+**Connect** card); new users can create a Winnr account on that page, then the call is
+retried. To subscribe, the assistant calls `winnr_get_billing` and hands you a one-click
+Stripe checkout link (no dashboard login needed).
+
+Clients identify themselves with a Client ID Metadata Document (Claude) or register
+dynamically (RFC 7591), then you choose what the assistant may do:
 
 | Scope | Grants |
 |-------|--------|
@@ -190,7 +201,9 @@ playbooks: `winnr_setup_infrastructure`, `winnr_health_check`, `winnr_reply_tria
 
 ## Tools
 
-Permission is the token scope the tool needs. Read tools are visible to every token.
+Permission is the token scope the tool needs. Read tools are visible to every token. `public`
+means the hosted server also answers it signed out; the domain search and pre-warmed catalog
+read tools are public too.
 
 ### Account, jobs, export
 
@@ -198,6 +211,8 @@ Permission is the token scope the tool needs. Read tools are visible to every to
 |------|-------------|------------|
 | `winnr_get_account` | Account, plan, limits, and the calling token's scope | read |
 | `winnr_get_usage` | Domains / email users / pre-warmed addresses vs limits | read |
+| `winnr_get_billing` | Plan, card on file, limits, and one-click checkout / add-card links | read |
+| `winnr_get_pricing` | Plans and add-on prices (works signed out) | public |
 | `winnr_list_jobs` | Recent async jobs (status / type filters) | read |
 | `winnr_get_job` | One job's status, progress, result, error | read |
 | `winnr_wait_for_job` | Block until a job finishes, streaming progress notifications | read |

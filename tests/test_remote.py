@@ -48,9 +48,23 @@ class FakeFirebase:
 @pytest.fixture
 def env():
     fb = FakeFirebase()
-    app = create_app(store=MemoryStore(), firebase=fb, issuer=ISSUER, dashboard_url=DASH, api_url=API, confirm_secret=b"s")
+    app = create_app(store=MemoryStore(), firebase=fb, issuer=ISSUER, dashboard_url=DASH, api_url=API, confirm_secret=b"s",
+                     public_api_token=None)
     with TestClient(app, base_url=ISSUER) as client:
         yield client, fb
+
+
+PUBLIC_TOKEN = "wnr_catalog_public_test"
+
+
+@pytest.fixture
+def lazy():
+    """Remote app with the anonymous catalog token configured (lazy auth on)."""
+    fb = FakeFirebase()
+    app = create_app(store=MemoryStore(), firebase=fb, issuer=ISSUER, dashboard_url=DASH, api_url=API, confirm_secret=b"s",
+                     public_api_token=PUBLIC_TOKEN)
+    with TestClient(app, base_url=ISSUER) as client:
+        yield client, fb, app
 
 
 def pkce():
@@ -154,7 +168,7 @@ def test_full_flow_grant_tools_and_scoped_calls(env):
     init = initialize(client, tok["access_token"])
     assert init["serverInfo"]["name"] == "Winnr" and "Winnr provisions" in init["instructions"]
     tools = rpc(client, tok["access_token"], "tools/list").json()["result"]["tools"]
-    assert len(tools) == 55
+    assert len(tools) == 57
     r = rpc(client, tok["access_token"], "tools/call", {"name": "winnr_get_account", "arguments": {}})
     body = r.json()["result"]
     assert json.loads(body["content"][0]["text"])["data"]["name"] == "Acme"
@@ -171,7 +185,7 @@ def test_read_only_consent_hides_write_tools(env):
     assert minted["permissions"] == ["read"]
     initialize(client, tok["access_token"])
     tools = rpc(client, tok["access_token"], "tools/list").json()["result"]["tools"]
-    assert len(tools) == 26 and not any(t["name"] == "winnr_delete_domain" for t in tools)
+    assert len(tools) == 28 and not any(t["name"] == "winnr_delete_domain" for t in tools)
     r = rpc(client, tok["access_token"], "tools/call", {"name": "winnr_delete_domain", "arguments": {"domain_id": "d"}})
     assert "insufficient_scope" in r.json()["result"]["content"][0]["text"]
 

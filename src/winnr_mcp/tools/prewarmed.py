@@ -47,7 +47,7 @@ def register_prewarmed_tools(mcp: FastMCP, client: WinnrClient, config: WinnrCon
 
     # ── Read tools ──────────────────────────────────────────────────────
 
-    @winnr_tool(mcp, sc.READ, READ, title="Browse pre-warmed domains")
+    @winnr_tool(mcp, sc.READ, READ, public=True, title="Browse pre-warmed domains")
     def winnr_browse_prewarmed(
         search: str | None = None,
         sort_by: str = "health",
@@ -88,7 +88,7 @@ def register_prewarmed_tools(mcp: FastMCP, client: WinnrClient, config: WinnrCon
             params["include_all"] = "true"
         return client.get("/v1/prewarmed/browse", params=params).render()
 
-    @winnr_tool(mcp, sc.READ, READ, title="Get pre-warmed domain")
+    @winnr_tool(mcp, sc.READ, READ, public=True, title="Get pre-warmed domain")
     def winnr_get_prewarmed_domain(domain: str) -> str:
         """Full detail for one available pre-warmed domain.
 
@@ -103,7 +103,7 @@ def register_prewarmed_tools(mcp: FastMCP, client: WinnrClient, config: WinnrCon
             return tool_error("domain is required")
         return client.get(f"/v1/prewarmed/{seg(d)}").render()
 
-    @winnr_tool(mcp, sc.READ, READ, title="Check blocklists")
+    @winnr_tool(mcp, sc.READ, READ, public=True, title="Check blocklists")
     def winnr_check_prewarmed_blocklist(domain: str, blocklist: str | None = None) -> str:
         """Live blocklist check on a pre-warmed domain (all nine lists by default).
 

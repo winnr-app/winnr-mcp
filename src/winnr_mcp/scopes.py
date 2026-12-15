@@ -21,6 +21,11 @@ READ = "read"
 WRITE = "write"
 PURCHASE = "purchase"
 ALL_SCOPES: tuple[str, ...] = (READ, WRITE, PURCHASE)
+# Not a scope: marks a remote session with no access token (lazy auth). Such a
+# session may call public tools only (tools/_common.PUBLIC_TOOLS); anything
+# else is refused with HTTP 401 before the MCP SDK runs (remote/app.py), which
+# makes the client show its sign-in prompt and retry.
+ANONYMOUS = "anonymous"
 
 SCOPE_DESCRIPTIONS = {
     READ: "See domains, mailboxes, warming stats, replies, jobs and webhooks",

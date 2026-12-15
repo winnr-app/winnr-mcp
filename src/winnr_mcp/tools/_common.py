@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import functools
 import json
+from contextvars import ContextVar
 from collections.abc import Callable
 from typing import Any
 from urllib.parse import quote
@@ -64,6 +65,25 @@ def is_str(value: Any) -> bool:
 
 # tool name -> scope it needs. Filled by winnr_tool(); read by the tools/list filter.
 TOOL_SCOPES: dict[str, str] = {}
+# Tools anyone may call without signing in (remote server, lazy auth): catalog
+# lookups that touch no customer data. On the remote server an anonymous call
+# runs against a read-only catalog token (remote/app.py); a signed-in call runs
+# against the user's own account as usual.
+PUBLIC_TOOLS: set[str] = set()
+
+# Set while a public tool runs, so the remote client resolver knows an
+# anonymous request may use the catalog token. Nothing else may.
+_public_call: ContextVar[bool] = ContextVar("winnr_public_call", default=False)
+
+
+def in_public_call() -> bool:
+    return _public_call.get()
+
+
+def _security_schemes(scope: str, public: bool) -> list[dict[str, Any]]:
+    """OpenAI Apps SDK per-tool auth hint (ChatGPT reads it; Claude ignores it)."""
+    oauth = {"type": "oauth2", "scopes": [scope]}
+    return [{"type": "noauth"}, oauth] if public else [oauth]
 
 
 def scope_error(tool_name: str, needed: str) -> str:
@@ -82,27 +102,44 @@ def scope_error(tool_name: str, needed: str) -> str:
     )
 
 
-def winnr_tool(mcp: FastMCP, scope: str, annotations: ToolAnnotations, **kwargs: Any) -> Callable:
+def winnr_tool(mcp: FastMCP, scope: str, annotations: ToolAnnotations, *, public: bool = False,
+               **kwargs: Any) -> Callable:
     """Register a tool that requires `scope`.
 
     The check happens at call time against the session's current scopes, so
     one server instance can serve read-only, read/write and purchasing sessions
     (the remote OAuth server does). tools/list is filtered separately so a
     session never sees a tool it cannot call.
+
+    `public=True` (read tools only) also lets a session with no account call
+    it: see PUBLIC_TOOLS.
     """
     if scope not in _scopes.ALL_SCOPES:
         raise ValueError(f"unknown scope {scope!r}")
+    if public and scope != _scopes.READ:
+        raise ValueError("only read tools can be public")
 
     def decorator(fn: Callable[..., str]) -> Callable[..., str]:
         TOOL_SCOPES[fn.__name__] = scope
+        if public:
+            PUBLIC_TOOLS.add(fn.__name__)
 
         @functools.wraps(fn)
         def guarded(*args: Any, **kw: Any) -> str:
-            if scope not in _scopes.current_scopes():
-                return scope_error(fn.__name__, scope)
-            return fn(*args, **kw)
+            have = _scopes.current_scopes()
+            if scope in have:
+                return fn(*args, **kw)
+            if public and _scopes.ANONYMOUS in have:
+                token = _public_call.set(True)
+                try:
+                    return fn(*args, **kw)
+                finally:
+                    _public_call.reset(token)
+            return scope_error(fn.__name__, scope)
 
-        mcp.tool(annotations=annotations, **kwargs)(guarded)
+        meta = dict(kwargs.pop("meta", None) or {})
+        meta.setdefault("securitySchemes", _security_schemes(scope, public))
+        mcp.tool(annotations=annotations, meta=meta, **kwargs)(guarded)
         return fn
 
     return decorator

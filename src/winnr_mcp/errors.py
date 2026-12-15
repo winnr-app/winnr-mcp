@@ -23,9 +23,28 @@ def extract_error(body: dict[str, Any] | None) -> tuple[str, str, Any, str | Non
     )
 
 
+BILLING_HINT = (
+    " To fix this, call winnr_get_billing: it returns a one-click checkout link for a plan "
+    "(plans[].checkout_url) and a link to add a card. Give the user the link, wait until they "
+    "say they have paid, confirm with winnr_get_billing, then retry."
+)
+
+
+def _needs_billing(code: str, message: str, details: Any) -> bool:
+    text = f"{code} {message} {details}".lower()
+    return code == "no_subscription" or "email_user_limit" in text or "user limit reached" in text
+
+
 def format_api_error(status_code: int, body: dict[str, Any] | None) -> str:
     """Convert an API error response into a clean error message for AI agents."""
     code, message, details, request_id = extract_error(body)
+    text = _format_api_error(status_code, code, message, details, request_id)
+    if status_code != 402 and _needs_billing(code, message, details):
+        text = text.rstrip() + ("" if text.rstrip().endswith(".") else ".") + BILLING_HINT
+    return text
+
+
+def _format_api_error(status_code: int, code: str, message: str, details: Any, request_id: str | None) -> str:
 
     if status_code == 400:
         return f"Bad request: {message}"
@@ -35,8 +54,9 @@ def format_api_error(status_code: int, body: dict[str, Any] | None) -> str:
 
     if status_code == 402:
         return (
-            f"Payment required: {message}. Add or update a payment method in the Winnr "
-            "dashboard (Settings → Subscription) and try again."
+            f"Payment required: {message}. Call winnr_get_billing: it returns a one-click link to "
+            "add a payment method (update_payment_url) or start a plan (plans[].checkout_url). Give the user "
+            "that link, wait until they say they have paid, check winnr_get_billing again, then retry."
         )
 
     if status_code == 403:
