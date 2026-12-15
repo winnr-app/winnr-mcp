@@ -64,6 +64,17 @@ def redirect_uri_is_safe(uri: object) -> bool:
     return bool(match) and match.group(1).lower() not in UNSAFE_REDIRECT_SCHEMES
 
 
+def assistant_source(client: OAuthClientInformationFull) -> str:
+    """Short name of the assistant behind an OAuth client, for signup attribution."""
+    hay = " ".join(str(x) for x in (client.client_id, client.client_name or "", *(client.redirect_uris or []))).lower()
+    for needle, name in (("claude", "claude"), ("chatgpt", "chatgpt"), ("openai", "chatgpt"), ("cursor", "cursor"),
+                         ("windsurf", "windsurf"), ("codeium", "windsurf"), ("vscode", "vscode"), ("copilot", "vscode"),
+                         ("gemini", "gemini"), ("perplexity", "perplexity")):
+        if needle in hay:
+            return name
+    return "mcp"
+
+
 @dataclass
 class Session:
     """What a tool call needs to act for the user behind an access token."""
@@ -150,7 +161,11 @@ class WinnrOAuthProvider(OAuthAuthorizationServerProvider[AuthorizationCode, Ref
             },
             ttl_seconds=REQUEST_TTL,
         )
-        return f"{self.dashboard_url}/mcp/authorize?request={request_id}"
+        # utm_* is what the dashboard's signup attribution reads from the first
+        # app page of the session, so a user who creates their account during
+        # this connect flow is credited to the assistant (channel ai_assistant).
+        return (f"{self.dashboard_url}/mcp/authorize?request={request_id}"
+                f"&utm_source={assistant_source(client)}&utm_medium=mcp_connector")
 
     def pending_request(self, request_id: str) -> dict[str, Any] | None:
         """What the consent screen shows. Never includes the code challenge or state."""

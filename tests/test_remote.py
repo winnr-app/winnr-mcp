@@ -92,7 +92,7 @@ def grant(client, fb, scopes=None, approve_scopes=None, decision="approve", id_t
     r = client.get("/authorize", params=params, follow_redirects=False)
     assert r.status_code in (302, 307), r.text
     location = r.headers["location"]
-    assert location.startswith(f"{DASH}/mcp/authorize?request=")
+    assert location.startswith(f"{DASH}/mcp/authorize?request=") and "utm_source=claude" in location
     request_id = parse_qs(urlparse(location).query)["request"][0]
 
     info = client.get(f"/oauth/request/{request_id}")
