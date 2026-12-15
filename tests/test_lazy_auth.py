@@ -1,3 +1,4 @@
+# ruff: noqa: F811  (pytest fixtures imported from test_remote)
 """Lazy auth (signed-out public tools), our discovery documents, and CIMD clients."""
 
 from __future__ import annotations
