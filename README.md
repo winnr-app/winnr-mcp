@@ -57,6 +57,23 @@ the tools its scopes allow. Each grant is backed by a normal API token named
 `MCP · <client>`, so it appears on the dashboard's API page and revoking it there cuts
 the assistant off.
 
+**What the tools can do, in plain words.** Everything acts on your own Winnr account only.
+
+- **Send:** send an email from one of your own Winnr mailboxes (`winnr_send_email`), and send
+  a test event to a webhook URL you registered (`winnr_test_webhook`).
+- **Delete:** delete domains, mailboxes, inbox messages and webhooks (`winnr_delete_*`).
+- **Pay:** buy domains, buy or cancel pre-warmed domains, and turn on paid warm-up
+  (`winnr_purchase_*`, `winnr_cancel_prewarmed`, `winnr_enable_warming`). These charge the card
+  saved on your Winnr account, for Winnr's own products only, and only after the assistant
+  shows you the exact quote (`winnr_quote_*`) and you confirm. Plans are paid on a Stripe
+  checkout page you open yourself.
+- **Change access:** set or change a mailbox password (`winnr_update_email_user`), show or
+  rotate a webhook signing secret, and export mailbox logins, passwords included, to you
+  (`winnr_export_email_users`).
+
+Credentials stay with Winnr: mailbox passwords and webhook secrets are only returned to you,
+and no tool sends them to any other service.
+
 ```bash
 # Claude Code, hosted
 claude mcp add --scope user --transport http winnr https://mcp.winnr.app/mcp
