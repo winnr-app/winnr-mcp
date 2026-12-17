@@ -72,7 +72,8 @@ the assistant off.
   (`winnr_export_email_users`).
 
 Credentials stay with Winnr: mailbox passwords and webhook secrets are only returned to you,
-and no tool sends them to any other service.
+and no tool sends them to any other service. No tool asks for another company's key either:
+connecting a domain with a Cloudflare API token is done on the dashboard, not in the chat.
 
 ```bash
 # Claude Code, hosted

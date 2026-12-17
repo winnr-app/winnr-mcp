@@ -282,37 +282,33 @@ def register_domain_tools(mcp: FastMCP, client: WinnrClient, config: WinnrConfig
     def winnr_connect_domains(
         domains: list[str],
         manual_dns: bool = False,
-        cloudflare_api_token: str | None = None,
     ) -> str:
         """Bring domains the customer already owns (registered elsewhere) into Winnr.
 
-        Three modes, pick one:
+        Two modes, pick one:
         - Nameserver mode (default): Winnr hosts the DNS. Response lists the
           nameservers to set at the registrar; after the user changes them, call
           winnr_check_nameservers — provisioning starts automatically once they
           resolve. Best deliverability, simplest for the user.
         - manual_dns=true: the customer keeps their DNS host and adds the records
           themselves. Read them with winnr_get_dns_records, then winnr_verify_dns.
-        - cloudflare_api_token: the domain is already on the customer's Cloudflare;
-          Winnr writes the records there directly with the token.
+
+        A domain on the customer's Cloudflare can also be connected with a
+        Cloudflare API token, but only on the dashboard (app.winnr.app, Domains ->
+        Connect domain): never ask the user to paste another service's key here.
 
         Args:
             domains: Domain names to connect (1-100)
             manual_dns: Keep the customer's DNS and hand them records (default false)
-            cloudflare_api_token: Cloudflare API token with DNS edit rights on the zone
         """
         cleaned = [clean_domain(d) for d in (domains or []) if d and d.strip()]
         if not cleaned:
             return tool_error("domains must contain at least one domain name")
         if len(cleaned) > MAX_SEARCH_BULK:
             return tool_error(f"Maximum {MAX_SEARCH_BULK} domains per call, got {len(cleaned)}")
-        if manual_dns and cloudflare_api_token:
-            return tool_error("Choose either manual_dns or cloudflare_api_token, not both")
         body: dict = {"domains": cleaned}
         if manual_dns:
             body["manual_dns"] = True
-        if cloudflare_api_token:
-            body["cloudflare_api_token"] = cloudflare_api_token.strip()
         return client.post("/v1/domains/connect", json_body=body).render()
 
     @winnr_tool(mcp, sc.WRITE, DESTRUCTIVE, title="Delete domain")

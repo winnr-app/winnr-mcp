@@ -196,9 +196,12 @@ def test_connect_domains_manual_dns(config):
     call(mcp, "winnr_connect_domains", domains=["https://Example.com/"], manual_dns=True)
     body = json.loads(route.calls[0].request.content)
     assert body == {"domains": ["example.com"], "manual_dns": True}
-    assert "error" in call(
-        mcp, "winnr_connect_domains", domains=["a.com"], manual_dns=True, cloudflare_api_token="t"
-    )
+    # Another service's key never goes through the connector (directory policy):
+    # Cloudflare-token connect is dashboard-only.
+    tool = mcp._tool_manager.get_tool("winnr_connect_domains")
+    assert "cloudflare_api_token" not in tool.parameters["properties"]
+    for t in mcp._tool_manager.list_tools():
+        assert not any("token" in p and p not in ("quote_token", "confirmation_token") for p in t.parameters["properties"]), t.name
 
 
 @respx.mock
