@@ -62,7 +62,9 @@ def log(msg: str) -> None:
 
 def run_tests() -> None:
     log("🧪 pytest")
-    subprocess.run([sys.executable, "-m", "pytest", "-q"], cwd=ROOT, check=True)
+    # without this script's AWS profile: with it the handler under test reads live settings, and the signed-out test fails
+    env = {k: v for k, v in os.environ.items() if not k.startswith("AWS_")}
+    subprocess.run([sys.executable, "-m", "pytest", "-q"], cwd=ROOT, check=True, env=env)
 
 
 def build_layer() -> str:
