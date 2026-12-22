@@ -40,7 +40,9 @@ class FirebaseAuth:
         if self._db is not None:
             return
         import firebase_admin
-        from firebase_admin import credentials, firestore
+        from firebase_admin import firestore
+
+        from .google_signin import credential
 
         if not firebase_admin._apps:
             encoded = os.environ.get("FIREBASE_SERVICE_ACCOUNT", "").strip()
@@ -51,7 +53,7 @@ class FirebaseAuth:
                     Name="/winnr/frontend/FIREBASE_SERVICE_ACCOUNT_KEY", WithDecryption=True
                 )["Parameter"]["Value"]
             info = json.loads(base64.b64decode(encoded).decode("utf-8"))
-            firebase_admin.initialize_app(credentials.Certificate(info))
+            firebase_admin.initialize_app(credential(info))
         self._db = firestore.client()
 
     @property
