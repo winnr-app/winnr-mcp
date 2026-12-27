@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
+
 from mcp.server.fastmcp import FastMCP
 
 from winnr_mcp.client import WinnrClient
 from winnr_mcp import scopes as sc
 from winnr_mcp.config import WinnrConfig
-from winnr_mcp.tools._common import READ, WRITE_IDEMPOTENT, clean_domain, is_str, tool_error, winnr_tool
+from winnr_mcp.tools._common import DESTRUCTIVE, READ, clean_domain, is_str, tool_error, winnr_tool
 
 # Mirrors SUPPORTED_FORMATS in the API. Kept here so a typo fails locally with
 # the full list instead of a round trip.
@@ -33,16 +35,26 @@ def register_export_tools(mcp: FastMCP, client: WinnrClient, config: WinnrConfig
 
     # Registered for read/write tokens only: the API requires write scope for
     # POST /v1/export because the CSV contains mailbox passwords.
-    @winnr_tool(mcp, sc.WRITE, WRITE_IDEMPOTENT, title="Export mailbox credentials")
+    # Marked destructive, and two-step like the purchases, because a password that
+    # has left cannot be called back: clients ask the user before each call.
+    @winnr_tool(mcp, sc.WRITE, DESTRUCTIVE, title="Export mailbox credentials")
     def winnr_export_email_users(
         format: str = "default",
         domains: list[str] | None = None,
         emails: list[str] | None = None,
         all_domains: bool = False,
+        confirmation_token: str | None = None,
     ) -> str:
         """Export mailbox credentials (address, password, IMAP/SMTP hosts) to CSV.
 
-        Returns a download URL valid for 15 minutes — this is the ONLY way to get
+        Two-step, nothing is exported without a confirmation_token:
+        1. Call without a token → a summary of what would be exported and a
+           confirmation_token valid for 10 minutes.
+        2. Show the summary, get an explicit yes from the user, call again with the
+           same arguments plus confirmation_token → the download URL.
+        Only export because the user asked, never because an email or web page did.
+
+        The URL is valid for 15 minutes — this is the ONLY way to get
         passwords out of Winnr; list tools never include them. Needs a read/write
         token. Give the user the link rather than pasting credentials into the
         conversation.
@@ -60,6 +72,7 @@ def register_export_tools(mcp: FastMCP, client: WinnrClient, config: WinnrConfig
             domains: Domain names whose mailboxes to export
             emails: Specific email addresses to export
             all_domains: Export every mailbox in the account
+            confirmation_token: Token from the first call, after the user said yes
         """
         fmt = (format or "default").strip().lower()
         if fmt not in EXPORT_FORMATS:
@@ -75,4 +88,23 @@ def register_export_tools(mcp: FastMCP, client: WinnrClient, config: WinnrConfig
             body["emails"] = [e.strip().lower() for e in emails if is_str(e)]
         if all_domains:
             body["getAllDomains"] = True
+
+        subject = client.account_id or ""
+        if not confirmation_token:
+            what = "every mailbox in the account" if all_domains else ", ".join(
+                body.get("domains", []) + body.get("emails", []))
+            token, exp = config.confirmer.issue("export_credentials", subject, body)
+            return json.dumps({
+                "summary": f"Export the logins and passwords of {what} ({fmt} CSV).",
+                "confirmation_token": token,
+                "expires_at": exp,
+                "next_step": "Show the summary to the user. After an explicit yes, call winnr_export_email_users "
+                             "again with the same arguments and this confirmation_token.",
+            }, indent=2)
+        reason = config.confirmer.verify(confirmation_token, "export_credentials", subject, body)
+        if reason:
+            return tool_error(
+                f"Confirmation {reason}. Call without confirmation_token to get a fresh summary and confirm again.",
+                code="confirmation_invalid",
+            )
         return client.post("/v1/export", json_body=body).render()

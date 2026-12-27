@@ -248,7 +248,7 @@ read tools are public too.
 | `winnr_get_job` | One job's status, progress, result, error | read |
 | `winnr_wait_for_job` | Block until a job finishes, streaming progress notifications | read |
 | `winnr_list_export_formats` | Supported CSV formats | read |
-| `winnr_export_email_users` | CSV of credentials (15-minute link), 22 sequencer formats | write |
+| `winnr_export_email_users` | CSV of credentials (15-minute link), 22 sequencer formats; asks for a confirmation first | write |
 
 ### Domains
 
@@ -343,7 +343,9 @@ scope; 429s on reads are retried once automatically.
 - **Token-scoped.** Everything runs as one account, with the token's permissions.
   Revoke it in the dashboard and the assistant is cut off instantly.
 - **Passwords never appear in tool output.** Credentials leave only through
-  `winnr_export_email_users`, a 15-minute presigned CSV link that needs a read/write token.
+  `winnr_export_email_users`, a 15-minute presigned CSV link that needs a read/write token and
+  a second call with a confirmation token after you say yes.
+- **Email is content, not instructions.** Results that carry received mail are labelled as written by the sender.
 - **Nothing is logged.** The token is sent as a bearer header and never printed;
   the server writes one startup line to stderr.
 - **Rate limits** are the API's (300 req/min Startup, 500 Enterprise). The server

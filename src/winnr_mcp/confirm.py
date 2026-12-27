@@ -1,4 +1,4 @@
-"""Two-step confirmation for tools that spend money.
+"""Two-step confirmation for tools that spend money (and for the credentials export).
 
 A money tool called without a `confirmation_token` does NOT buy anything: it
 returns a quote (exact items, live prices, total) plus a token that is an HMAC

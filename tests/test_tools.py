@@ -184,6 +184,10 @@ def test_winnr_export_email_users(config):
     mcp, client = make_mcp_and_client(config)
     register_export_tools(mcp, client, config)
     result = mcp._tool_manager._tools["winnr_export_email_users"].fn(format="smartlead", all_domains=True)
+    first = json.loads(result)
+    assert not route.called and "every mailbox" in first["summary"]
+    result = mcp._tool_manager._tools["winnr_export_email_users"].fn(
+        format="smartlead", all_domains=True, confirmation_token=first["confirmation_token"])
     data = json.loads(result)
     assert "download_url" in data["data"]
     body = json.loads(route.calls[0].request.content)

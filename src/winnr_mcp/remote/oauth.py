@@ -172,11 +172,14 @@ class WinnrOAuthProvider(OAuthAuthorizationServerProvider[AuthorizationCode, Ref
         item = self.store.get(f"req#{request_id}")
         if not item:
             return None
+        redirect = urlparse(item["redirect_uri"])
         return {
             "client_name": item.get("client_name") or "An MCP client",
             "client_uri": item.get("client_uri"),
             "logo_uri": item.get("logo_uri"),
-            "redirect_host": urlparse(item["redirect_uri"]).hostname,
+            # The page always says where the approval goes. An app link has
+            # no website address: name the app's scheme ("cursor://") instead of saying nothing.
+            "redirect_host": redirect.hostname if redirect.scheme in ("http", "https") else f"{redirect.scheme}://",
             "scopes": item["scopes"],
             "scope_descriptions": {s: sc.SCOPE_DESCRIPTIONS[s] for s in item["scopes"]},
             "expires_at": item["created_at"] + REQUEST_TTL,
