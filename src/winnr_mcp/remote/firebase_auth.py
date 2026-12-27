@@ -78,12 +78,36 @@ class FirebaseAuth:
         uid = decoded.get("uid") or decoded.get("sub")
         if not uid:
             raise ValueError("Your sign-in could not be verified.")
+        # Approving a connection mints an API token that outlives the browser session,
+        # so the winnr-api rules for minting one apply here as well.
+        if decoded.get("is_impersonation"):
+            raise ValueError("A support session cannot connect an assistant. Ask the account's own admin to do it.")
+        if self._session_ended(uid, decoded):
+            raise ValueError("This session was signed out. Sign in to the dashboard again.")
         user_doc = self.db.collection("users").document(uid).get()
         data = user_doc.to_dict() if user_doc.exists else None
+        if (data or {}).get("is_disabled") is True:
+            raise ValueError("This user is disabled.")
         account_id = _extract_account_id(data or {})
         if not account_id:
             raise ValueError("This login has no Winnr account attached yet. Finish signup in the dashboard first.")
+        account = self.db.collection("accounts").document(account_id).get().to_dict() or {}
+        if account.get("status") in ("suspended", "deleted"):
+            raise ValueError("This account is suspended. Contact your account manager.")
+        if account.get("account_type") == "sub_account" and (account.get("feature_flags") or {}).get("api_access") is False:
+            raise ValueError("API access is disabled for this account. Ask your account manager to enable it.")
         return Identity(uid=uid, email=decoded.get("email") or (data or {}).get("email"), account_id=account_id)
+
+    @staticmethod
+    def _session_ended(uid: str, decoded: dict[str, Any]) -> bool:
+        """User disabled, or signed out everywhere after this token was issued. Open if the lookup fails."""
+        from firebase_admin import auth as fb_auth
+
+        try:
+            user = fb_auth.get_user(uid)
+        except Exception:  # noqa: BLE001 - an outage of the lookup must not stop every sign-in
+            return False
+        return bool(user.disabled) or decoded.get("iat", 0) * 1000 < (user.tokens_valid_after_timestamp or 0)
 
     # ── api tokens backing grants ────────────────────────────────────────
 
