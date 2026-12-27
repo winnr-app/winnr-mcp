@@ -43,7 +43,8 @@ ROLE = "winnr-mcp-remote-role"
 SOURCE_LAMBDA_FOR_FIREBASE = "winnr-public-api"  # reuse its FIREBASE_SERVICE_ACCOUNT env var
 MEMORY_MB = 1024
 TIMEOUT_S = 29  # API Gateway HTTP API hard limit is 30s
-DEPS = ["mcp>=1.26,<2", "httpx>=0.24", "mangum>=0.17", "firebase-admin>=6.0"]  # boto3 is in the runtime
+# Exact versions with hashes, so a build never picks up a release nobody chose. boto3 is in the runtime.
+DEPS = ROOT / "scripts" / "requirements-remote.txt"
 
 session = boto3.Session(profile_name=PROFILE, region_name=REGION)
 lam = session.client("lambda")
@@ -74,7 +75,8 @@ def build_layer() -> str:
     target.mkdir(parents=True)
     subprocess.run(
         [sys.executable, "-m", "pip", "install", "-q", "--platform", "manylinux2014_aarch64",
-         "--python-version", "3.12", "--only-binary=:all:", "--target", str(target), *DEPS],
+         "--python-version", "3.12", "--only-binary=:all:", "--target", str(target),
+         "--require-hashes", "-r", str(DEPS)],
         check=True,
     )
     for junk in target.rglob("__pycache__"):
