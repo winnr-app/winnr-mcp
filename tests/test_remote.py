@@ -414,3 +414,14 @@ def test_dynamo_store_roundtrip_has_no_decimals():
 
     store._table.get_item.return_value = {"Item": {"pk": "k", "data": stored, "ttl": 1}}
     assert store.get("k") is None  # expired items are hidden even before the TTL sweeper runs
+
+
+def test_signed_in_get_is_405_at_once(env):
+    """No event stream here: holding the GET open ended in a 500 at the Lambda's time limit."""
+    client, fb = env
+    token = grant(client, fb)["access_token"]
+    r = client.get("/mcp", headers={"Authorization": f"Bearer {token}", "Accept": "text/event-stream"})
+    assert r.status_code == 405
+    assert r.headers["allow"] == "POST"
+    assert initialize(client, token)["serverInfo"]
+    assert client.get("/mcp", headers={"Authorization": "Bearer nope", "Accept": "text/event-stream"}).status_code == 401

@@ -80,6 +80,12 @@ class LazyAuthGate:
             if creds is None or sc.READ not in (creds.scopes or []):
                 await self._refuse(send, 403, "insufficient_scope", f"Required scope: {sc.READ}")
                 return
+            if scope.get("method") == "GET":
+                # A GET asks for a server-to-client event stream. This server is stateless
+                # and never sends one: the transport held it open until the Lambda's 29 s
+                # limit and answered 500. 405 is the spec's "no stream here"; clients go on.
+                await _method_not_allowed(send)
+                return
             await self.app(scope, receive, send)
             return
 
