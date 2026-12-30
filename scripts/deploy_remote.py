@@ -65,6 +65,9 @@ def run_tests() -> None:
     log("🧪 pytest")
     # without this script's AWS profile: with it the handler under test reads live settings, and the signed-out test fails
     env = {k: v for k, v in os.environ.items() if not k.startswith("AWS_")}
+    # this tree's code: the venv's editable install points at the main checkout, so from a worktree
+    # the tests would otherwise judge other code than the code being deployed
+    env["PYTHONPATH"] = str(ROOT / "src")
     subprocess.run([sys.executable, "-m", "pytest", "-q"], cwd=ROOT, check=True, env=env)
 
 
@@ -269,8 +272,10 @@ def ensure_api(lambda_arn: str) -> str:
 
 
 def ensure_certificate() -> str:
-    certs = acm.list_certificates(CertificateStatuses=["ISSUED", "PENDING_VALIDATION"])["CertificateSummaryList"]
-    match = next((c for c in certs if c["DomainName"] == DOMAIN), None)
+    # every page: the account has more certificates than one page, and reading only the first asked for a new one each deploy
+    certs = [c for p in acm.get_paginator("list_certificates").paginate(CertificateStatuses=["ISSUED", "PENDING_VALIDATION"])
+             for c in p["CertificateSummaryList"] if c["DomainName"] == DOMAIN]
+    match = next((c for c in certs if c.get("InUse")), certs[0] if certs else None)
     zone_id = _zone_id()
     if not match:
         log(f"🔒 requesting ACM certificate for {DOMAIN}")
